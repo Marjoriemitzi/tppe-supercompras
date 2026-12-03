@@ -13,8 +13,8 @@ Transformação de um sistema legado de compras coletivas de supermercado em um 
 | :--- | :--- | :--- | :--- | :--- |
 | Dupla 1 | Marjorie Mitzi | *(preencher)* | [@Marjoriemitzi](https://github.com/Marjoriemitzi) | Setup, Dublês, Caracterização, RN-01 |
 | Dupla 1 | Gabriela | *(preencher)* | *@usuario* | Barricada, RN-02, Logs seguros |
-| Dupla 2 | *(Integrante 3)* | *(preencher)* | *@usuario* | Lote (RN-03) e Cotação Hostil (RN-04) |
-| Dupla 2 | *(Integrante 4)* | *(preencher)* | *@usuario* | Precisão Monetária (RN-05) e Desempate (RN-06) |
+| Dupla 2 | Dannyeclisson | 211061592 | [@Dannyeclisson](https://github.com/Dannyeclisson) | Lote (RN-03) e Cotação Hostil (RN-04) |
+| Dupla 2 | Pedro | *(preencher)* | *@usuario* | Precisão Monetária (RN-05) e Desempate (RN-06) |
 | Dupla 3 | *(Integrante 5)* | *(preencher)* | *@usuario* | Rateio Maior Resto (RN-07) e Modelos (RN-09) |
 | Dupla 3 | *(Integrante 6)* | *(preencher)* | *@usuario* | Compra e Fail-Over (RN-08) |
 | Dupla 4 | *(Integrante 7)* | *(preencher)* | *@usuario* | Encerramento da Rodada (RN-10) e Integração |

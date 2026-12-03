@@ -1,5 +1,6 @@
 package supercompras;
 
+import java.util.Collections;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -20,6 +21,6 @@ final class LoteCompras {
                 }
             }
         }
-        return lote;
+        return Collections.unmodifiableMap(lote);
     }
 }

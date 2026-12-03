@@ -1,6 +1,7 @@
 package supercompras;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
@@ -92,6 +93,33 @@ public class LoteComprasTest {
 
         assertEquals("Lote recebido pelo Mercado A", loteEsperado, mercadoA.loteRecebido);
         assertEquals("Lote recebido pelo Mercado B", loteEsperado, mercadoB.loteRecebido);
+    }
+
+    @Test
+    public void impedeInsercaoDeNovoSkuNoLoteConsolidado() {
+        Map<String, Integer> lote = LoteCompras.consolidar(
+                Map.of("ana", Map.of("LEI-0001", 2)));
+
+        assertThrows(UnsupportedOperationException.class, () -> lote.put("ARR-0001", 3));
+        assertEquals(Map.of("LEI-0001", 2), lote);
+    }
+
+    @Test
+    public void impedeRemocaoDeSkuDoLoteConsolidado() {
+        Map<String, Integer> lote = LoteCompras.consolidar(
+                Map.of("ana", Map.of("LEI-0001", 2, "ARR-0001", 3)));
+
+        assertThrows(UnsupportedOperationException.class, () -> lote.remove("LEI-0001"));
+        assertEquals(Map.of("LEI-0001", 2, "ARR-0001", 3), lote);
+    }
+
+    @Test
+    public void impedeAlteracaoDeQuantidadeDoLoteConsolidado() {
+        Map<String, Integer> lote = LoteCompras.consolidar(
+                Map.of("ana", Map.of("LEI-0001", 2)));
+
+        assertThrows(UnsupportedOperationException.class, () -> lote.put("LEI-0001", 999));
+        assertEquals(Map.of("LEI-0001", 2), lote);
     }
 
     private static class MercadoQueRegistraLote extends MercadoFalso {

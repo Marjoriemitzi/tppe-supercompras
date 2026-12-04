@@ -84,4 +84,29 @@ public class PedidoRepositorioJdbcTest {
     public void deveRejeitarConexaoNulaNoConstrutor() {
         new PedidoRepositorioJdbc(null);
     }
+
+    @Test
+    public void deveSalvarEPreservarLiteralmenteNomeDeMercadoComPayloadSqlInjection() throws Exception {
+        try (Connection c = abrirConexaoEmMemoria()) {
+            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(c);
+            Pedido pedidoNormal = criarPedido("PROT-0-bia", "bia", "Mercado Seguro", "PROT-0");
+            repo.salvar(pedidoNormal);
+
+            String mercadoHostil = "Mercado'; DROP TABLE pedido; --";
+            String protocoloHostil = "P'1; DELETE FROM pedido_item; --";
+            Pedido pedidoHostil = criarPedido("PROT-H-ana", "ana", mercadoHostil, protocoloHostil);
+
+            repo.salvar(pedidoHostil);
+
+            List<Pedido> pedidosAna = repo.buscarPorComprador("ana");
+            assertEquals(1, pedidosAna.size());
+            assertEquals(mercadoHostil, pedidosAna.get(0).getMercado());
+            assertEquals(protocoloHostil, pedidosAna.get(0).getProtocolo());
+            assertEquals(2, pedidosAna.get(0).getItens().size());
+
+            List<Pedido> pedidosBia = repo.buscarPorComprador("bia");
+            assertEquals(1, pedidosBia.size());
+            assertEquals("Mercado Seguro", pedidosBia.get(0).getMercado());
+        }
+    }
 }

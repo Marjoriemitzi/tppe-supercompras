@@ -1,0 +1,82 @@
+package supercompras;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.Test;
+
+public class PedidoRepositorioJdbcTest {
+
+    private Connection abrirConexaoEmMemoria() throws Exception {
+        String nomeBanco = "teste_" + UUID.randomUUID().toString().replace("-", "");
+        return DriverManager.getConnection("jdbc:h2:mem:" + nomeBanco + ";DB_CLOSE_DELAY=-1");
+    }
+
+    private Pedido criarPedido(String id, String compradorId, String mercado, String protocolo) {
+        Pedido p = new Pedido();
+        p.setId(id);
+        p.setCompradorId(compradorId);
+        p.setMercado(mercado);
+        p.setProtocolo(protocolo);
+
+        Map<String, Integer> itens = new LinkedHashMap<>();
+        itens.put("LEI-0001", 2);
+        itens.put("ARR-0002", 1);
+        p.setItens(itens);
+
+        Map<String, BigDecimal> valores = new LinkedHashMap<>();
+        valores.put("LEI-0001", new BigDecimal("10.00"));
+        valores.put("ARR-0002", new BigDecimal("7.50"));
+        p.setValoresPorSku(valores);
+
+        p.setSubtotal(new BigDecimal("17.50"));
+        p.setFrete(new BigDecimal("2.50"));
+        p.setTotal(new BigDecimal("20.00"));
+        return p;
+    }
+
+    @Test
+    public void deveSalvarERecuperarPedidoPorCompradorEmH2() throws Exception {
+        try (Connection c = abrirConexaoEmMemoria()) {
+            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(c);
+            Pedido pedido = criarPedido("PROT-1-ana", "ana", "Mercado Central", "PROT-1");
+
+            repo.salvar(pedido);
+
+            List<Pedido> encontrados = repo.buscarPorComprador("ana");
+            assertEquals(1, encontrados.size());
+
+            Pedido salvo = encontrados.get(0);
+            assertEquals("PROT-1-ana", salvo.getId());
+            assertEquals("ana", salvo.getCompradorId());
+            assertEquals("Mercado Central", salvo.getMercado());
+            assertEquals("PROT-1", salvo.getProtocolo());
+            assertEquals(Integer.valueOf(2), salvo.getItens().get("LEI-0001"));
+            assertEquals(Integer.valueOf(1), salvo.getItens().get("ARR-0002"));
+            assertEquals(0, new BigDecimal("10.00").compareTo(salvo.getValoresPorSku().get("LEI-0001")));
+            assertEquals(0, new BigDecimal("7.50").compareTo(salvo.getValoresPorSku().get("ARR-0002")));
+            assertEquals(0, new BigDecimal("17.50").compareTo(salvo.getSubtotal()));
+            assertEquals(0, new BigDecimal("2.50").compareTo(salvo.getFrete()));
+            assertEquals(0, new BigDecimal("20.00").compareTo(salvo.getTotal()));
+        }
+    }
+
+    @Test
+    public void deveRetornarListaVaziaQuandoCompradorNaoPossuiPedidos() throws Exception {
+        try (Connection c = abrirConexaoEmMemoria()) {
+            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(c);
+
+            List<Pedido> encontrados = repo.buscarPorComprador("comprador-inexistente");
+
+            assertTrue(encontrados.isEmpty());
+        }
+    }
+}

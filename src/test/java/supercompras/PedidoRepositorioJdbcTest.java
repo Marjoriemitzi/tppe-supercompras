@@ -1,6 +1,7 @@
 package supercompras;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -159,6 +160,44 @@ public class PedidoRepositorioJdbcTest {
 
             PersistenciaException ex = assertThrows(PersistenciaException.class, () -> repo.salvar(pedidoInconsistente));
             assertNotNull(ex.getCause());
+            assertTrue(repo.buscarPorComprador("ana").isEmpty());
+        }
+    }
+
+    @Test
+    public void deveRestaurarAutoCommitTrueAposSucessoEFalha() throws Exception {
+        try (Connection c = abrirConexaoEmMemoria()) {
+            assertTrue(c.getAutoCommit());
+            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(c);
+
+            repo.salvar(criarPedido("PROT-AC-ana", "ana", "Mercado A", "PROT-AC"));
+            assertTrue(c.getAutoCommit());
+
+            Pedido invalido = criarPedido("PROT-AC-bia", "bia", "Mercado A", "PROT-AC");
+            invalido.getValoresPorSku().put("ARR-0002", null);
+            assertThrows(PersistenciaException.class, () -> repo.salvar(invalido));
+            assertTrue(c.getAutoCommit());
+        }
+    }
+
+    @Test
+    public void devePreservarTransacaoExternaEReverterApenasPedidoFalhoComSavepoint() throws Exception {
+        try (Connection c = abrirConexaoEmMemoria()) {
+            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(c);
+            c.setAutoCommit(false);
+
+            repo.salvar(criarPedido("PROT-EXT-ana", "ana", "Mercado A", "PROT-EXT"));
+            assertFalse(c.getAutoCommit());
+
+            Pedido invalido = criarPedido("PROT-EXT-bia", "bia", "Mercado A", "PROT-EXT");
+            invalido.getValoresPorSku().put("ARR-0002", null);
+            assertThrows(PersistenciaException.class, () -> repo.salvar(invalido));
+
+            assertFalse(c.getAutoCommit());
+            assertEquals(1, repo.buscarPorComprador("ana").size());
+            assertTrue(repo.buscarPorComprador("bia").isEmpty());
+
+            c.rollback();
             assertTrue(repo.buscarPorComprador("ana").isEmpty());
         }
     }

@@ -79,4 +79,9 @@ public class PedidoRepositorioJdbcTest {
             assertTrue(encontrados.isEmpty());
         }
     }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void deveRejeitarConexaoNulaNoConstrutor() {
+        new PedidoRepositorioJdbc(null);
+    }
 }

@@ -1,6 +1,7 @@
 package supercompras;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -28,17 +29,32 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     }
 
     public void salvar(Pedido p) {
-        try {
-            Statement s = conexao.createStatement();
-            s.executeUpdate("INSERT INTO pedido VALUES ('" + p.getId() + "', '" + p.getCompradorId() + "', '"
-                    + p.getMercado() + "', '" + p.getProtocolo() + "', " + p.getSubtotal() + ", " + p.getFrete()
-                    + ", " + p.getTotal() + ")");
+        if (p == null) {
+            throw new IllegalArgumentException("Pedido nao pode ser nulo");
+        }
+        String sqlPedido = "INSERT INTO pedido (id, comprador_id, mercado, protocolo, subtotal, frete, total) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+        String sqlItem = "INSERT INTO pedido_item (pedido_id, sku, quantidade, valor) VALUES (?, ?, ?, ?)";
+        try (PreparedStatement psPedido = conexao.prepareStatement(sqlPedido);
+             PreparedStatement psItem = conexao.prepareStatement(sqlItem)) {
+            psPedido.setString(1, p.getId());
+            psPedido.setString(2, p.getCompradorId());
+            psPedido.setString(3, p.getMercado());
+            psPedido.setString(4, p.getProtocolo());
+            psPedido.setBigDecimal(5, p.getSubtotal());
+            psPedido.setBigDecimal(6, p.getFrete());
+            psPedido.setBigDecimal(7, p.getTotal());
+            psPedido.executeUpdate();
+
             for (Map.Entry<String, Integer> e : p.getItens().entrySet()) {
-                s.executeUpdate("INSERT INTO pedido_item VALUES ('" + p.getId() + "', '" + e.getKey() + "', "
-                        + e.getValue() + ", " + p.getValoresPorSku().get(e.getKey()) + ")");
+                psItem.setString(1, p.getId());
+                psItem.setString(2, e.getKey());
+                psItem.setInt(3, e.getValue());
+                psItem.setBigDecimal(4, p.getValoresPorSku().get(e.getKey()));
+                psItem.executeUpdate();
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            throw new PersistenciaException("Falha ao salvar pedido " + p.getId(), e);
         }
     }
 

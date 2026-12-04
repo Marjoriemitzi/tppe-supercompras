@@ -89,4 +89,59 @@ public class EncerramentoRodadaTest {
         assertEquals(1, sistema.listas.size());
         assertTrue(repo.todosSalvos().isEmpty());
     }
+
+    @Test
+    public void devePreservarListasQuandoCompraFalhaEpermitirNovaTentativa() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Instavel")
+                .comPreco("LEI-0001", "4.00")
+                .comFrete("2.00")
+                .falhandoNaCompra(new MercadoIndisponivelException("servico indisponivel"));
+        RepositorioEmMemoria repo = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repo);
+
+        sistema.receberLista("ana", Map.of("LEI-0001", 2));
+
+        assertThrows(CompraNaoRealizadaException.class, sistema::fecharRodada);
+        assertEquals(1, sistema.listas.size());
+        assertTrue(repo.todosSalvos().isEmpty());
+
+        mercado.falhandoNaCompra(null).comProtocolo("PROT-RECUPERADO");
+        ResultadoRodada resultado = sistema.fecharRodada();
+
+        assertEquals("PROT-RECUPERADO", resultado.getProtocolo());
+        assertTrue(sistema.listas.isEmpty());
+        assertEquals(1, repo.todosSalvos().size());
+    }
+
+    @Test
+    public void devePreservarListasQuandoMercadoRetornaProtocoloEmBrancoOuNulo() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Sem Protocolo")
+                .comPreco("LEI-0001", "4.00")
+                .comFrete("2.00")
+                .comProtocolo("   ");
+        RepositorioEmMemoria repo = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repo);
+
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+
+        assertThrows(CompraNaoRealizadaException.class, sistema::fecharRodada);
+        assertEquals(1, sistema.listas.size());
+        assertTrue(repo.todosSalvos().isEmpty());
+    }
+
+    @Test
+    public void devePropagarErrorNaCompraPreservandoListas() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Critico")
+                .comPreco("LEI-0001", "4.00")
+                .comFrete("2.00")
+                .falhandoNaCompra(new AssertionError("falha grave na JVM"));
+        RepositorioEmMemoria repo = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repo);
+
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+
+        assertThrows(AssertionError.class, sistema::fecharRodada);
+        assertEquals(1, sistema.listas.size());
+        assertTrue(repo.todosSalvos().isEmpty());
+    }
 }

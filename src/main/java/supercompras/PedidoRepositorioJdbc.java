@@ -1,6 +1,7 @@
 package supercompras;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -145,9 +146,9 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
                     p.setCompradorId(rs.getString("comprador_id"));
                     p.setMercado(rs.getString("mercado"));
                     p.setProtocolo(rs.getString("protocolo"));
-                    p.setSubtotal(rs.getBigDecimal("subtotal"));
-                    p.setFrete(rs.getBigDecimal("frete"));
-                    p.setTotal(rs.getBigDecimal("total"));
+                    p.setSubtotal(normalizarEscala(rs.getBigDecimal("subtotal")));
+                    p.setFrete(normalizarEscala(rs.getBigDecimal("frete")));
+                    p.setTotal(normalizarEscala(rs.getBigDecimal("total")));
 
                     Map<String, Integer> itens = new TreeMap<>();
                     Map<String, BigDecimal> valores = new TreeMap<>();
@@ -156,17 +157,21 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
                         while (ri.next()) {
                             String sku = ri.getString("sku");
                             itens.put(sku, ri.getInt("quantidade"));
-                            valores.put(sku, ri.getBigDecimal("valor"));
+                            valores.put(sku, normalizarEscala(ri.getBigDecimal("valor")));
                         }
                     }
-                    p.setItens(itens);
-                    p.setValoresPorSku(valores);
+                    p.setItens(Collections.unmodifiableMap(itens));
+                    p.setValoresPorSku(Collections.unmodifiableMap(valores));
                     resultado.add(p);
                 }
             }
         } catch (SQLException e) {
             throw new PersistenciaException("Falha ao buscar pedidos do comprador", e);
         }
-        return resultado;
+        return Collections.unmodifiableList(resultado);
+    }
+
+    private static BigDecimal normalizarEscala(BigDecimal valor) {
+        return valor == null ? null : valor.setScale(2, RoundingMode.HALF_EVEN);
     }
 }

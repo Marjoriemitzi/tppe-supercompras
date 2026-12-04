@@ -20,14 +20,24 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
             throw new IllegalArgumentException("Conexao JDBC obrigatoria");
         }
         this.conexao = c;
-        try {
-            Statement s = conexao.createStatement();
-            s.execute("CREATE TABLE IF NOT EXISTS pedido (id VARCHAR(200) PRIMARY KEY, comprador_id VARCHAR(100), "
-                    + "mercado VARCHAR(200), protocolo VARCHAR(200), subtotal DECIMAL(19,2), frete DECIMAL(19,2), total DECIMAL(19,2))");
-            s.execute("CREATE TABLE IF NOT EXISTS pedido_item (pedido_id VARCHAR(200), sku VARCHAR(20), "
-                    + "quantidade INT, valor DECIMAL(19,2))");
+        try (Statement s = conexao.createStatement()) {
+            s.execute("CREATE TABLE IF NOT EXISTS pedido ("
+                    + "id VARCHAR(1000) PRIMARY KEY, "
+                    + "comprador_id VARCHAR(200) NOT NULL, "
+                    + "mercado VARCHAR(1000) NOT NULL, "
+                    + "protocolo VARCHAR(1000) NOT NULL, "
+                    + "subtotal DECIMAL(19,2) NOT NULL, "
+                    + "frete DECIMAL(19,2) NOT NULL, "
+                    + "total DECIMAL(19,2) NOT NULL)");
+            s.execute("CREATE TABLE IF NOT EXISTS pedido_item ("
+                    + "pedido_id VARCHAR(1000) NOT NULL, "
+                    + "sku VARCHAR(50) NOT NULL, "
+                    + "quantidade INT NOT NULL, "
+                    + "valor DECIMAL(19,2) NOT NULL, "
+                    + "PRIMARY KEY (pedido_id, sku), "
+                    + "FOREIGN KEY (pedido_id) REFERENCES pedido(id))");
         } catch (SQLException e) {
-            e.printStackTrace();
+            throw new PersistenciaException("Falha ao inicializar esquema do repositorio JDBC", e);
         }
     }
 

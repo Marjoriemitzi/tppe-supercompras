@@ -1,6 +1,7 @@
 package supercompras;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.util.List;
@@ -29,5 +30,36 @@ public class EncerramentoRodadaTest {
         assertEquals(2, resultado.getPedidos().size());
         assertEquals(2, repo.todosSalvos().size());
         assertTrue(sistema.listas.isEmpty());
+    }
+
+    @Test
+    public void deveLancarIllegalStateExceptionAoFecharRodadaSemListasPendentes() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Bairro")
+                .comPreco("LEI-0001", "4.00")
+                .comFrete("2.00")
+                .comProtocolo("PROT-11");
+        RepositorioEmMemoria repo = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repo);
+
+        assertThrows(IllegalStateException.class, sistema::fecharRodada);
+        assertEquals(0, mercado.getChamadasComprar());
+        assertTrue(repo.todosSalvos().isEmpty());
+    }
+
+    @Test
+    public void deveLancarIllegalStateExceptionAoFecharSegundaRodadaSemNovasListas() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Bairro")
+                .comPreco("LEI-0001", "4.00")
+                .comFrete("2.00")
+                .comProtocolo("PROT-12");
+        RepositorioEmMemoria repo = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repo);
+
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+        sistema.fecharRodada();
+
+        assertThrows(IllegalStateException.class, sistema::fecharRodada);
+        assertEquals(1, mercado.getChamadasComprar());
+        assertEquals(1, repo.todosSalvos().size());
     }
 }

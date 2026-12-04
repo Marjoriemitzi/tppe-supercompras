@@ -6,14 +6,20 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.Test;
 
@@ -199,6 +205,109 @@ public class PedidoRepositorioJdbcTest {
 
             c.rollback();
             assertTrue(repo.buscarPorComprador("ana").isEmpty());
+        }
+    }
+
+    @Test
+    public void deveFecharTodosOsRecursosJdbcSemFecharAConexao() throws Exception {
+        AtomicInteger conexoesFechadas = new AtomicInteger();
+        AtomicInteger recursosAbertos = new AtomicInteger();
+        AtomicInteger recursosFechados = new AtomicInteger();
+
+        try (Connection real = abrirConexaoEmMemoria()) {
+            Connection monitorada = criarConexaoMonitorada(real, conexoesFechadas, recursosAbertos, recursosFechados);
+            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(monitorada);
+
+            repo.salvar(criarPedido("PROT-RES-ana", "ana", "Mercado A", "PROT-RES"));
+            List<Pedido> encontrados = repo.buscarPorComprador("ana");
+            assertEquals(1, encontrados.size());
+
+            Pedido invalido = criarPedido("PROT-RES-err", "bia", "Mercado A", "PROT-RES");
+            invalido.getValoresPorSku().put("ARR-0002", null);
+            assertThrows(PersistenciaException.class, () -> repo.salvar(invalido));
+
+            assertFalse(real.isClosed());
+            assertEquals(0, conexoesFechadas.get());
+            assertTrue(recursosAbertos.get() > 0);
+            assertEquals(recursosAbertos.get(), recursosFechados.get());
+        }
+    }
+
+    @Test
+    public void deveRetornarColecoesImutaveisEEscalaMonetariaDoisNaBusca() throws Exception {
+        try (Connection c = abrirConexaoEmMemoria()) {
+            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(c);
+            repo.salvar(criarPedido("PROT-IMM-ana", "ana", "Mercado A", "PROT-IMM"));
+
+            List<Pedido> pedidos = repo.buscarPorComprador("ana");
+            assertEquals(1, pedidos.size());
+            Pedido salvo = pedidos.get(0);
+
+            assertEquals(2, salvo.getSubtotal().scale());
+            assertEquals(2, salvo.getFrete().scale());
+            assertEquals(2, salvo.getTotal().scale());
+            assertEquals(2, salvo.getValoresPorSku().get("LEI-0001").scale());
+
+            assertThrows(UnsupportedOperationException.class, () -> pedidos.add(new Pedido()));
+            assertThrows(UnsupportedOperationException.class, () -> salvo.getItens().put("HCK-0001", 1));
+            assertThrows(UnsupportedOperationException.class,
+                    () -> salvo.getValoresPorSku().put("HCK-0001", BigDecimal.ONE));
+        }
+    }
+
+    private Connection criarConexaoMonitorada(Connection real, AtomicInteger conexoesFechadas,
+                                              AtomicInteger recursosAbertos, AtomicInteger recursosFechados) {
+        return (Connection) Proxy.newProxyInstance(
+                Connection.class.getClassLoader(),
+                new Class<?>[] { Connection.class },
+                (proxy, method, args) -> {
+                    if ("close".equals(method.getName())) {
+                        conexoesFechadas.incrementAndGet();
+                    }
+                    Object resultado = invocar(real, method, args);
+                    if (resultado instanceof PreparedStatement ps) {
+                        recursosAbertos.incrementAndGet();
+                        return criarStatementMonitorado(ps, PreparedStatement.class, recursosAbertos, recursosFechados);
+                    }
+                    if (resultado instanceof Statement st) {
+                        recursosAbertos.incrementAndGet();
+                        return criarStatementMonitorado(st, Statement.class, recursosAbertos, recursosFechados);
+                    }
+                    return resultado;
+                });
+    }
+
+    private Object criarStatementMonitorado(Object real, Class<?> iface,
+                                            AtomicInteger recursosAbertos, AtomicInteger recursosFechados) {
+        return Proxy.newProxyInstance(
+                iface.getClassLoader(),
+                new Class<?>[] { iface },
+                (proxy, method, args) -> {
+                    if ("close".equals(method.getName())) {
+                        recursosFechados.incrementAndGet();
+                    }
+                    Object resultado = invocar(real, method, args);
+                    if (resultado instanceof ResultSet rs) {
+                        recursosAbertos.incrementAndGet();
+                        return Proxy.newProxyInstance(
+                                ResultSet.class.getClassLoader(),
+                                new Class<?>[] { ResultSet.class },
+                                (rsProxy, rsMethod, rsArgs) -> {
+                                    if ("close".equals(rsMethod.getName())) {
+                                        recursosFechados.incrementAndGet();
+                                    }
+                                    return invocar(rs, rsMethod, rsArgs);
+                                });
+                    }
+                    return resultado;
+                });
+    }
+
+    private Object invocar(Object alvo, java.lang.reflect.Method metodo, Object[] args) throws Throwable {
+        try {
+            return metodo.invoke(alvo, args);
+        } catch (InvocationTargetException e) {
+            throw e.getCause();
         }
     }
 }

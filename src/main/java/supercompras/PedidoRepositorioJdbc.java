@@ -1,13 +1,16 @@
 package supercompras;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 public class PedidoRepositorioJdbc implements PedidoRepositorio {
     private final Connection conexao;
@@ -59,30 +62,46 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     }
 
     public List<Pedido> buscarPorComprador(String compradorId) {
-        List<Pedido> r = new ArrayList<>();
-        try {
-            Statement s = conexao.createStatement();
-            ResultSet rs = s.executeQuery("SELECT * FROM pedido WHERE comprador_id = '" + compradorId + "'");
-            while (rs.next()) {
-                Pedido p = new Pedido();
-                p.setId(rs.getString("id"));
-                p.setCompradorId(rs.getString("comprador_id"));
-                p.setMercado(rs.getString("mercado"));
-                p.setProtocolo(rs.getString("protocolo"));
-                p.setSubtotal(rs.getBigDecimal("subtotal"));
-                p.setFrete(rs.getBigDecimal("frete"));
-                p.setTotal(rs.getBigDecimal("total"));
-                Statement s2 = conexao.createStatement();
-                ResultSet ri = s2.executeQuery("SELECT * FROM pedido_item WHERE pedido_id = '" + p.getId() + "'");
-                while (ri.next()) {
-                    p.getItens().put(ri.getString("sku"), ri.getInt("quantidade"));
-                    p.getValoresPorSku().put(ri.getString("sku"), ri.getBigDecimal("valor"));
+        if (compradorId == null) {
+            return List.of();
+        }
+        String sqlPedido = "SELECT id, comprador_id, mercado, protocolo, subtotal, frete, total "
+                + "FROM pedido WHERE comprador_id = ? ORDER BY id";
+        String sqlItens = "SELECT sku, quantidade, valor FROM pedido_item WHERE pedido_id = ? ORDER BY sku";
+        List<Pedido> resultado = new ArrayList<>();
+        try (PreparedStatement psPedido = conexao.prepareStatement(sqlPedido);
+             PreparedStatement psItens = conexao.prepareStatement(sqlItens)) {
+            psPedido.setString(1, compradorId);
+            try (ResultSet rs = psPedido.executeQuery()) {
+                while (rs.next()) {
+                    Pedido p = new Pedido();
+                    String pedidoId = rs.getString("id");
+                    p.setId(pedidoId);
+                    p.setCompradorId(rs.getString("comprador_id"));
+                    p.setMercado(rs.getString("mercado"));
+                    p.setProtocolo(rs.getString("protocolo"));
+                    p.setSubtotal(rs.getBigDecimal("subtotal"));
+                    p.setFrete(rs.getBigDecimal("frete"));
+                    p.setTotal(rs.getBigDecimal("total"));
+
+                    Map<String, Integer> itens = new TreeMap<>();
+                    Map<String, BigDecimal> valores = new TreeMap<>();
+                    psItens.setString(1, pedidoId);
+                    try (ResultSet ri = psItens.executeQuery()) {
+                        while (ri.next()) {
+                            String sku = ri.getString("sku");
+                            itens.put(sku, ri.getInt("quantidade"));
+                            valores.put(sku, ri.getBigDecimal("valor"));
+                        }
+                    }
+                    p.setItens(itens);
+                    p.setValoresPorSku(valores);
+                    resultado.add(p);
                 }
-                r.add(p);
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            throw new PersistenciaException("Falha ao buscar pedidos do comprador", e);
         }
-        return r;
+        return resultado;
     }
 }

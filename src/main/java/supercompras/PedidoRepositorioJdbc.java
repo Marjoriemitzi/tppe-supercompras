@@ -9,12 +9,15 @@ import java.util.List;
 import java.util.Map;
 
 public class PedidoRepositorioJdbc implements PedidoRepositorio {
-    Connection c;
+    private final Connection conexao;
 
     public PedidoRepositorioJdbc(Connection c) {
-        this.c = c;
+        if (c == null) {
+            throw new IllegalArgumentException("Conexao JDBC obrigatoria");
+        }
+        this.conexao = c;
         try {
-            Statement s = c.createStatement();
+            Statement s = conexao.createStatement();
             s.execute("CREATE TABLE IF NOT EXISTS pedido (id VARCHAR(200) PRIMARY KEY, comprador_id VARCHAR(100), "
                     + "mercado VARCHAR(200), protocolo VARCHAR(200), subtotal DECIMAL(19,2), frete DECIMAL(19,2), total DECIMAL(19,2))");
             s.execute("CREATE TABLE IF NOT EXISTS pedido_item (pedido_id VARCHAR(200), sku VARCHAR(20), "
@@ -26,7 +29,7 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
 
     public void salvar(Pedido p) {
         try {
-            Statement s = c.createStatement();
+            Statement s = conexao.createStatement();
             s.executeUpdate("INSERT INTO pedido VALUES ('" + p.getId() + "', '" + p.getCompradorId() + "', '"
                     + p.getMercado() + "', '" + p.getProtocolo() + "', " + p.getSubtotal() + ", " + p.getFrete()
                     + ", " + p.getTotal() + ")");
@@ -42,7 +45,7 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     public List<Pedido> buscarPorComprador(String compradorId) {
         List<Pedido> r = new ArrayList<>();
         try {
-            Statement s = c.createStatement();
+            Statement s = conexao.createStatement();
             ResultSet rs = s.executeQuery("SELECT * FROM pedido WHERE comprador_id = '" + compradorId + "'");
             while (rs.next()) {
                 Pedido p = new Pedido();
@@ -53,7 +56,7 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
                 p.setSubtotal(rs.getBigDecimal("subtotal"));
                 p.setFrete(rs.getBigDecimal("frete"));
                 p.setTotal(rs.getBigDecimal("total"));
-                Statement s2 = c.createStatement();
+                Statement s2 = conexao.createStatement();
                 ResultSet ri = s2.executeQuery("SELECT * FROM pedido_item WHERE pedido_id = '" + p.getId() + "'");
                 while (ri.next()) {
                     p.getItens().put(ri.getString("sku"), ri.getInt("quantidade"));

@@ -45,29 +45,78 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
         if (p == null) {
             throw new IllegalArgumentException("Pedido nao pode ser nulo");
         }
+        boolean autoCommitOriginal;
+        try {
+            autoCommitOriginal = conexao.getAutoCommit();
+        } catch (SQLException e) {
+            throw new PersistenciaException("Falha ao consultar autoCommit ao salvar pedido " + p.getId(), e);
+        }
+
+        boolean iniciouTransacao = false;
+        Throwable falhaPrincipal = null;
         String sqlPedido = "INSERT INTO pedido (id, comprador_id, mercado, protocolo, subtotal, frete, total) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?)";
         String sqlItem = "INSERT INTO pedido_item (pedido_id, sku, quantidade, valor) VALUES (?, ?, ?, ?)";
-        try (PreparedStatement psPedido = conexao.prepareStatement(sqlPedido);
-             PreparedStatement psItem = conexao.prepareStatement(sqlItem)) {
-            psPedido.setString(1, p.getId());
-            psPedido.setString(2, p.getCompradorId());
-            psPedido.setString(3, p.getMercado());
-            psPedido.setString(4, p.getProtocolo());
-            psPedido.setBigDecimal(5, p.getSubtotal());
-            psPedido.setBigDecimal(6, p.getFrete());
-            psPedido.setBigDecimal(7, p.getTotal());
-            psPedido.executeUpdate();
+        try {
+            if (autoCommitOriginal) {
+                conexao.setAutoCommit(false);
+                iniciouTransacao = true;
+            }
+            try (PreparedStatement psPedido = conexao.prepareStatement(sqlPedido);
+                 PreparedStatement psItem = conexao.prepareStatement(sqlItem)) {
+                psPedido.setString(1, p.getId());
+                psPedido.setString(2, p.getCompradorId());
+                psPedido.setString(3, p.getMercado());
+                psPedido.setString(4, p.getProtocolo());
+                psPedido.setBigDecimal(5, p.getSubtotal());
+                psPedido.setBigDecimal(6, p.getFrete());
+                psPedido.setBigDecimal(7, p.getTotal());
+                psPedido.executeUpdate();
 
-            for (Map.Entry<String, Integer> e : p.getItens().entrySet()) {
-                psItem.setString(1, p.getId());
-                psItem.setString(2, e.getKey());
-                psItem.setInt(3, e.getValue());
-                psItem.setBigDecimal(4, p.getValoresPorSku().get(e.getKey()));
-                psItem.executeUpdate();
+                for (Map.Entry<String, Integer> e : p.getItens().entrySet()) {
+                    psItem.setString(1, p.getId());
+                    psItem.setString(2, e.getKey());
+                    psItem.setInt(3, e.getValue());
+                    psItem.setBigDecimal(4, p.getValoresPorSku().get(e.getKey()));
+                    psItem.executeUpdate();
+                }
+            }
+            if (iniciouTransacao) {
+                conexao.commit();
             }
         } catch (SQLException e) {
-            throw new PersistenciaException("Falha ao salvar pedido " + p.getId(), e);
+            PersistenciaException persistencia = new PersistenciaException("Falha ao salvar pedido " + p.getId(), e);
+            falhaPrincipal = persistencia;
+            if (iniciouTransacao) {
+                try {
+                    conexao.rollback();
+                } catch (SQLException exRollback) {
+                    persistencia.addSuppressed(exRollback);
+                }
+            }
+            throw persistencia;
+        } catch (RuntimeException | Error e) {
+            falhaPrincipal = e;
+            if (iniciouTransacao) {
+                try {
+                    conexao.rollback();
+                } catch (SQLException exRollback) {
+                    e.addSuppressed(exRollback);
+                }
+            }
+            throw e;
+        } finally {
+            if (iniciouTransacao) {
+                try {
+                    conexao.setAutoCommit(autoCommitOriginal);
+                } catch (SQLException exAutoCommit) {
+                    if (falhaPrincipal != null) {
+                        falhaPrincipal.addSuppressed(exAutoCommit);
+                    } else {
+                        throw new PersistenciaException("Falha ao restaurar autoCommit da conexao JDBC", exAutoCommit);
+                    }
+                }
+            }
         }
     }
 

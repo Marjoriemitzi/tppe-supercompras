@@ -62,4 +62,31 @@ public class EncerramentoRodadaTest {
         assertEquals(1, mercado.getChamadasComprar());
         assertEquals(1, repo.todosSalvos().size());
     }
+
+    @Test
+    public void devePreservarListasQuandoNenhumMercadoApresentaCotacaoValida() {
+        MercadoFalso indisponivel = new MercadoFalso("Mercado Fora")
+                .falhandoNaCotacao(new MercadoIndisponivelException("timeout"));
+        RepositorioEmMemoria repo = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(indisponivel), repo);
+
+        sistema.receberLista("ana", Map.of("LEI-0001", 2));
+        sistema.receberLista("bia", Map.of("ARR-0001", 1));
+
+        assertThrows(SemCotacaoValidaException.class, sistema::fecharRodada);
+        assertEquals(2, sistema.listas.size());
+        assertTrue(repo.todosSalvos().isEmpty());
+    }
+
+    @Test
+    public void devePreservarListasQuandoNaoHaMercadosCadastrados() {
+        RepositorioEmMemoria repo = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(), repo);
+
+        sistema.receberLista("ana", Map.of("LEI-0001", 2));
+
+        assertThrows(SemCotacaoValidaException.class, sistema::fecharRodada);
+        assertEquals(1, sistema.listas.size());
+        assertTrue(repo.todosSalvos().isEmpty());
+    }
 }

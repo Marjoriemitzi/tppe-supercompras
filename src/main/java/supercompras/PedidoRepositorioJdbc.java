@@ -5,6 +5,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -53,6 +54,7 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
         }
 
         boolean iniciouTransacao = false;
+        Savepoint savepoint = null;
         Throwable falhaPrincipal = null;
         String sqlPedido = "INSERT INTO pedido (id, comprador_id, mercado, protocolo, subtotal, frete, total) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?)";
@@ -61,6 +63,8 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
             if (autoCommitOriginal) {
                 conexao.setAutoCommit(false);
                 iniciouTransacao = true;
+            } else {
+                savepoint = conexao.setSavepoint();
             }
             try (PreparedStatement psPedido = conexao.prepareStatement(sqlPedido);
                  PreparedStatement psItem = conexao.prepareStatement(sqlItem)) {
@@ -83,27 +87,17 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
             }
             if (iniciouTransacao) {
                 conexao.commit();
+            } else if (savepoint != null) {
+                conexao.releaseSavepoint(savepoint);
             }
         } catch (SQLException e) {
             PersistenciaException persistencia = new PersistenciaException("Falha ao salvar pedido " + p.getId(), e);
             falhaPrincipal = persistencia;
-            if (iniciouTransacao) {
-                try {
-                    conexao.rollback();
-                } catch (SQLException exRollback) {
-                    persistencia.addSuppressed(exRollback);
-                }
-            }
+            reverter(iniciouTransacao, savepoint, persistencia);
             throw persistencia;
         } catch (RuntimeException | Error e) {
             falhaPrincipal = e;
-            if (iniciouTransacao) {
-                try {
-                    conexao.rollback();
-                } catch (SQLException exRollback) {
-                    e.addSuppressed(exRollback);
-                }
-            }
+            reverter(iniciouTransacao, savepoint, e);
             throw e;
         } finally {
             if (iniciouTransacao) {
@@ -117,6 +111,18 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
                     }
                 }
             }
+        }
+    }
+
+    private void reverter(boolean iniciouTransacao, Savepoint savepoint, Throwable falhaPrincipal) {
+        try {
+            if (iniciouTransacao) {
+                conexao.rollback();
+            } else if (savepoint != null) {
+                conexao.rollback(savepoint);
+            }
+        } catch (SQLException exRollback) {
+            falhaPrincipal.addSuppressed(exRollback);
         }
     }
 

@@ -73,6 +73,9 @@ public class SistemaCompras {
                 melhorPrecos = precos;
             }
         }
+        if (vencedor == null) {
+            throw new SemCotacaoValidaException("Nenhum mercado apresentou cotacao valida para a rodada");
+        }
         // compra
         String protocolo = null;
         try {

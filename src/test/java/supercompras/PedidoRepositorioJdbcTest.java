@@ -109,4 +109,20 @@ public class PedidoRepositorioJdbcTest {
             assertEquals("Mercado Seguro", pedidosBia.get(0).getMercado());
         }
     }
+
+    @Test
+    public void deveProtegerBuscarPorCompradorContraSqlInjectionEEntradaNula() throws Exception {
+        try (Connection c = abrirConexaoEmMemoria()) {
+            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(c);
+            repo.salvar(criarPedido("PROT-1-ana", "ana", "Mercado A", "PROT-1"));
+            repo.salvar(criarPedido("PROT-1-bia", "bia", "Mercado A", "PROT-1"));
+
+            assertTrue(repo.buscarPorComprador("' OR '1'='1").isEmpty());
+            assertTrue(repo.buscarPorComprador("ana'; DROP TABLE pedido; --").isEmpty());
+            assertTrue(repo.buscarPorComprador(null).isEmpty());
+
+            assertEquals(1, repo.buscarPorComprador("ana").size());
+            assertEquals(1, repo.buscarPorComprador("bia").size());
+        }
+    }
 }

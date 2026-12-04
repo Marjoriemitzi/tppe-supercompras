@@ -76,25 +76,35 @@ public class SistemaCompras {
         if (vencedor == null) {
             throw new SemCotacaoValidaException("Nenhum mercado apresentou cotacao valida para a rodada");
         }
+        BigDecimal freteLote;
+        try {
+            freteLote = vencedor.frete(lote);
+        } catch (MercadoIndisponivelException | RuntimeException e) {
+            throw new SemCotacaoValidaException("Falha ao consultar frete do mercado selecionado");
+        }
+        if (freteLote == null) {
+            throw new SemCotacaoValidaException("Frete invalido retornado pelo mercado selecionado");
+        }
         // compra
-        String protocolo = null;
+        String protocolo;
         try {
             protocolo = vencedor.comprar(lote, melhorPrecos);
-        } catch (Exception e) {
-            e.printStackTrace();
+        } catch (MercadoIndisponivelException | RuntimeException e) {
+            throw new CompraNaoRealizadaException("Nenhum mercado com cotacao valida aceitou a compra");
         }
+        if (protocolo == null || protocolo.isBlank()) {
+            throw new CompraNaoRealizadaException("Mercado retornou protocolo invalido ao confirmar compra");
+        }
+        Map<String, Map<String, Integer>> listasDaRodada = new LinkedHashMap<>(listas);
+        listas.clear();
+
         ResultadoRodada r = new ResultadoRodada();
         r.mercadoVencedor = vencedor.nome();
         r.protocolo = protocolo;
-        BigDecimal freteLote = null;
-        try {
-            freteLote = vencedor.frete(lote);
-        } catch (Exception e) {
-        }
         double totalLote = 0;
         // divide entre os compradores
-        for (String c : listas.keySet()) {
-            Map<String, Integer> l = listas.get(c);
+        for (String c : listasDaRodada.keySet()) {
+            Map<String, Integer> l = listasDaRodada.get(c);
             Pedido p = new Pedido();
             p.setId(protocolo + "-" + c);
             p.setCompradorId(c);
@@ -111,7 +121,7 @@ public class SistemaCompras {
             }
             p.setValoresPorSku(valores);
             p.setSubtotal(BigDecimal.valueOf(sub));
-            double f = freteLote.doubleValue() / listas.size();
+            double f = freteLote.doubleValue() / listasDaRodada.size();
             p.setFrete(BigDecimal.valueOf(Math.round(f * 100) / 100.0));
             p.setTotal(BigDecimal.valueOf(Math.round((sub + f) * 100) / 100.0));
             totalLote += sub + f;
@@ -119,7 +129,6 @@ public class SistemaCompras {
             repo.salvar(p);
         }
         r.totalLote = BigDecimal.valueOf(Math.round(totalLote * 100) / 100.0);
-        listas.clear();
         return r;
     }
 }

@@ -1,11 +1,14 @@
 package supercompras;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -124,5 +127,26 @@ public class PedidoRepositorioJdbcTest {
             assertEquals(1, repo.buscarPorComprador("ana").size());
             assertEquals(1, repo.buscarPorComprador("bia").size());
         }
+    }
+
+    @Test
+    public void deveLancarPersistenciaExceptionComCausaQuandoConexaoEstiverFechadaNoConstrutor() throws Exception {
+        Connection c = abrirConexaoEmMemoria();
+        c.close();
+
+        PersistenciaException ex = assertThrows(PersistenciaException.class, () -> new PedidoRepositorioJdbc(c));
+        assertNotNull(ex.getCause());
+        assertTrue(ex.getCause() instanceof SQLException);
+    }
+
+    @Test
+    public void deveLancarPersistenciaExceptionComCausaQuandoConexaoEstiverFechadaNaBusca() throws Exception {
+        Connection c = abrirConexaoEmMemoria();
+        PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(c);
+        c.close();
+
+        PersistenciaException ex = assertThrows(PersistenciaException.class, () -> repo.buscarPorComprador("ana"));
+        assertNotNull(ex.getCause());
+        assertTrue(ex.getCause() instanceof SQLException);
     }
 }

@@ -149,4 +149,17 @@ public class PedidoRepositorioJdbcTest {
         assertNotNull(ex.getCause());
         assertTrue(ex.getCause() instanceof SQLException);
     }
+
+    @Test
+    public void deveFazerRollbackCompletoQuandoInsercaoDeItemFalhar() throws Exception {
+        try (Connection c = abrirConexaoEmMemoria()) {
+            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(c);
+            Pedido pedidoInconsistente = criarPedido("PROT-FAIL-ana", "ana", "Mercado A", "PROT-FAIL");
+            pedidoInconsistente.getValoresPorSku().put("ARR-0002", null);
+
+            PersistenciaException ex = assertThrows(PersistenciaException.class, () -> repo.salvar(pedidoInconsistente));
+            assertNotNull(ex.getCause());
+            assertTrue(repo.buscarPorComprador("ana").isEmpty());
+        }
+    }
 }

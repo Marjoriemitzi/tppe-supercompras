@@ -34,11 +34,13 @@ public class SistemaCompras {
 
     public void receberLista(String compradorId, Map<String, Integer> itens) {
         ValidadorEntrada.validarCompradorId(compradorId);
-        System.out.println("Recebendo lista de " + compradorId + " com itens " + itens);
-        if (itens == null) {
-            return;
+        if (listas.containsKey(compradorId)) {
+            String msg = "Lista de compras rejeitada: comprador ja enviou lista nesta rodada.";
+            LogSeguro.aviso(msg);
+            throw new EntradaInvalidaException(msg);
         }
-        listas.put(compradorId, itens);
+        Map<String, Integer> copiaSegura = ValidadorEntrada.validarECopiarLista(itens);
+        listas.put(compradorId, copiaSegura);
     }
 
     public ResultadoRodada fecharRodada() {

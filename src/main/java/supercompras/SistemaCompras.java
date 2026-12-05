@@ -1,16 +1,21 @@
 package supercompras;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Fachada para orquestracao das rodadas de compras coletivas.
  */
 public class SistemaCompras {
+    private static final Logger LOG = Logger.getLogger(SistemaCompras.class.getName());
+
     private final List<Mercado> mercados;
     private final PedidoRepositorio repo;
     final Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
@@ -40,26 +45,36 @@ public class SistemaCompras {
         listas.clear();
 
         ResultadoRodada resultado = montarResultado(cotacao, protocolo, listasDaRodada);
-        RuntimeException primeiraFalha = null;
-        int totalFalhas = 0;
+        List<RuntimeException> falhas = new ArrayList<>();
         for (Pedido pedido : resultado.getPedidos()) {
             try {
                 repo.salvar(pedido);
             } catch (RuntimeException e) {
-                totalFalhas++;
-                if (primeiraFalha == null) {
-                    primeiraFalha = e;
-                }
+                falhas.add(e);
             }
         }
-        if (primeiraFalha != null) {
-            throw new PersistenciaException(
-                    "Falha ao salvar " + totalFalhas + " de " + resultado.getPedidos().size()
+        if (!falhas.isEmpty()) {
+            PersistenciaException erro = new PersistenciaException(
+                    "Falha ao salvar " + falhas.size() + " de " + resultado.getPedidos().size()
                             + " pedido(s) da compra confirmada (protocolo=" + protocolo
                             + ", mercado=" + cotacao.nomeMercado() + ")",
-                    primeiraFalha);
+                    falhas.get(0));
+            for (int i = 1; i < falhas.size(); i++) {
+                erro.addSuppressed(falhas.get(i));
+            }
+            LOG.log(Level.WARNING, sanitizarLog("Falha parcial ao persistir rodada: "
+                    + falhas.size() + " de " + resultado.getPedidos().size()
+                    + " pedido(s) nao foram salvos"));
+            throw erro;
         }
         return resultado;
+    }
+
+    private static String sanitizarLog(String texto) {
+        if (texto == null) {
+            return "";
+        }
+        return texto.replace('\r', ' ').replace('\n', ' ').replaceAll("\\p{Cntrl}", " ").trim();
     }
 
     private Map<String, Integer> consolidarLote(Map<String, Map<String, Integer>> listasPendentes) {

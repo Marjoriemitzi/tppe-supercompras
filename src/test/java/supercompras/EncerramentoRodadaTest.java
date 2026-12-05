@@ -282,4 +282,32 @@ public class EncerramentoRodadaTest {
             root.removeHandler(coletor);
         }
     }
+
+    @Test
+    public void deveRejeitarDependenciasNulasNoConstrutorDeSistemaCompras() {
+        RepositorioEmMemoria repo = new RepositorioEmMemoria();
+
+        assertThrows(IllegalArgumentException.class, () -> new SistemaCompras(null, repo));
+        assertThrows(IllegalArgumentException.class, () -> new SistemaCompras(List.of(), null));
+    }
+
+    @Test
+    public void deveProtegerListaDeMercadosContraMutacaoExternaAposConstrucao() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Fiel")
+                .comPreco("LEI-0001", "3.00")
+                .comFrete("1.00")
+                .comProtocolo("PROT-DEF");
+        List<Mercado> mercadosMutaveis = new ArrayList<>();
+        mercadosMutaveis.add(mercado);
+        RepositorioEmMemoria repo = new RepositorioEmMemoria();
+
+        SistemaCompras sistema = new SistemaCompras(mercadosMutaveis, repo);
+        mercadosMutaveis.clear();
+
+        sistema.receberLista("ana", Map.of("LEI-0001", 2));
+        ResultadoRodada resultado = sistema.fecharRodada();
+
+        assertEquals("Mercado Fiel", resultado.getMercadoVencedor());
+        assertEquals("PROT-DEF", resultado.getProtocolo());
+    }
 }

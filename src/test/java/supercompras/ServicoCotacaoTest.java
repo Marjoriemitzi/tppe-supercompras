@@ -7,8 +7,11 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.math.BigDecimal;
+import java.util.AbstractMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.Test;
 
@@ -93,6 +96,137 @@ public class ServicoCotacaoTest {
         verificaRodadaInterrompida(sistema, repositorio, mercadoA, mercadoB);
     }
 
+    @Test
+    public void desqualificaMercadoComNomeNulo() {
+        verificaDesqualificacao(new MercadoComCotacaoConfiguravel(null, precoDoLote("2.00"), "PROT-A"));
+    }
+
+    @Test
+    public void desqualificaMercadoComNomeVazio() {
+        verificaDesqualificacao(new MercadoComCotacaoConfiguravel("", precoDoLote("2.00"), "PROT-A"));
+    }
+
+    @Test
+    public void desqualificaMercadoComNomeEmBranco() {
+        verificaDesqualificacao(new MercadoComCotacaoConfiguravel(" \t ", precoDoLote("2.00"), "PROT-A"));
+    }
+
+    @Test
+    public void desqualificaMercadoQueNaoCotouSkuObrigatorio() {
+        verificaDesqualificacao(new MercadoComCotacaoConfiguravel("Mercado A", Map.of(), "PROT-A"));
+    }
+
+    @Test
+    public void desqualificaMercadoComPrecoObrigatorioNulo() {
+        Map<String, BigDecimal> precos = new HashMap<>();
+        precos.put("LEI-0001", null);
+
+        verificaDesqualificacao(new MercadoComCotacaoConfiguravel("Mercado A", precos, "PROT-A"));
+    }
+
+    @Test
+    public void desqualificaMercadoQueRetornaMapaDePrecosNulo() {
+        MercadoComCotacaoConfiguravel mercadoA = new MercadoComCotacaoConfiguravel("Mercado A", null, "PROT-A");
+
+        verificaDesqualificacao(mercadoA);
+
+        assertTrue("O Mercado A foi consultado", mercadoA.chamadasCotacao > 0);
+    }
+
+    @Test
+    public void desqualificaMercadoComPrecoNegativo() {
+        verificaDesqualificacao(mercadoAComPreco("-1.00"));
+    }
+
+    @Test
+    public void desqualificaMercadoComPrecoZero() {
+        verificaDesqualificacao(mercadoAComPreco("0.00"));
+    }
+
+    @Test
+    public void desqualificaMercadoComPrecoPositivoAbaixoDoMinimo() {
+        verificaDesqualificacao(mercadoAComPreco("0.009"));
+    }
+
+    @Test
+    public void aceitaMercadoComPrecoUnitarioIgualAoMinimo() {
+        verificaCompraDoMercadoA(mercadoAComPreco("0.01"));
+    }
+
+    @Test
+    public void ignoraSkuAdicionalNaoSolicitadoNaCotacao() {
+        Map<String, BigDecimal> precos = Map.of(
+                "LEI-0001", new BigDecimal("2.00"), "ARR-0001", new BigDecimal("100.00"));
+
+        verificaCompraDoMercadoA(new MercadoComCotacaoConfiguravel("Mercado A", precos, "PROT-A"));
+    }
+
+    @Test
+    public void aceitaPrecoUnitarioValidoComMaisDeDuasCasasDecimais() {
+        verificaCompraDoMercadoA(mercadoAComPreco("1.2345"));
+    }
+
+    @Test
+    public void continuaComMercadoSaudavelQuandoOutroLancaRuntimeExceptionNaCotacao() {
+        RuntimeException falha = new IllegalStateException("Falha operacional simulada");
+        MercadoComCotacaoConfiguravel mercadoA =
+                new MercadoComCotacaoConfiguravel("Mercado A", precoDoLote("2.00"), "PROT-A", falha);
+
+        verificaDesqualificacao(mercadoA);
+
+        assertTrue("O Mercado A foi consultado", mercadoA.chamadasCotacao > 0);
+        assertSame(falha, mercadoA.falhaLancada);
+    }
+
+    @Test
+    public void continuaComMercadoSaudavelQuandoMapaDePrecosFalhaDuranteLeitura() {
+        MapaDePrecosComFalhaDeLeitura precos = new MapaDePrecosComFalhaDeLeitura();
+        MercadoComCotacaoConfiguravel mercadoA = new MercadoComCotacaoConfiguravel("Mercado A", precos, "PROT-A");
+
+        verificaDesqualificacao(mercadoA);
+
+        assertTrue("O Mercado A foi consultado", mercadoA.chamadasCotacao > 0);
+        assertTrue("O mapa externo lançou a falha de leitura", precos.falhaProduzida);
+    }
+
+    private static Map<String, BigDecimal> precoDoLote(String precoUnitario) {
+        return Map.of("LEI-0001", new BigDecimal(precoUnitario));
+    }
+
+    private static MercadoComCotacaoConfiguravel mercadoAComPreco(String precoUnitario) {
+        return new MercadoComCotacaoConfiguravel("Mercado A", precoDoLote(precoUnitario), "PROT-A");
+    }
+
+    private static MercadoComCotacaoConfiguravel mercadoSaudavelB() {
+        return new MercadoComCotacaoConfiguravel("Mercado B", precoDoLote("5.00"), "PROT-B");
+    }
+
+    private static void verificaDesqualificacao(MercadoComCotacaoConfiguravel mercadoA) {
+        MercadoComCotacaoConfiguravel mercadoB = mercadoSaudavelB();
+        verificaCompra(List.of(mercadoA, mercadoB), mercadoB, mercadoA);
+    }
+
+    private static void verificaCompraDoMercadoA(MercadoComCotacaoConfiguravel mercadoA) {
+        MercadoComCotacaoConfiguravel mercadoB = mercadoSaudavelB();
+        verificaCompra(List.of(mercadoA, mercadoB), mercadoA, mercadoB);
+    }
+
+    private static void verificaCompra(List<Mercado> mercados, MercadoComCotacaoConfiguravel vencedor,
+                                       MercadoComCotacaoConfiguravel outroMercado) {
+        RepositorioEmMemoria repositorio = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(mercados, repositorio);
+        sistema.receberLista("ana", Map.of("LEI-0001", 2));
+
+        ResultadoRodada resultado = sistema.fecharRodada();
+
+        assertEquals("Compras tentadas no outro mercado", 0, outroMercado.chamadasCompra);
+        assertTrue("O mercado esperado foi consultado", vencedor.chamadasCotacao > 0);
+        assertEquals("Compras tentadas no mercado esperado", 1, vencedor.chamadasCompra);
+        assertEquals(vencedor.nome, resultado.getMercadoVencedor());
+        assertEquals(vencedor.protocolo, resultado.getProtocolo());
+        verificaPedidoDaCompra(resultado, repositorio);
+    }
+
     private static void verificaRodadaInterrompida(SistemaCompras sistema, RepositorioEmMemoria repositorio,
                                                     MercadoQueRegistraOperacoes mercadoA,
                                                     MercadoQueRegistraOperacoes mercadoB) {
@@ -118,6 +252,73 @@ public class ServicoCotacaoTest {
         assertEquals(pedidoPersistido.getCompradorId(), pedidoDaRodada.getCompradorId());
         assertEquals(pedidoPersistido.getMercado(), pedidoDaRodada.getMercado());
         assertEquals(pedidoPersistido.getProtocolo(), pedidoDaRodada.getProtocolo());
+    }
+
+    private static final class MercadoComCotacaoConfiguravel implements Mercado {
+        private final String nome;
+        private final Map<String, BigDecimal> precos;
+        private final String protocolo;
+        private final RuntimeException falhaNaCotacao;
+        private RuntimeException falhaLancada;
+        private int chamadasCotacao;
+        private int chamadasCompra;
+
+        private MercadoComCotacaoConfiguravel(String nome, Map<String, BigDecimal> precos, String protocolo) {
+            this(nome, precos, protocolo, null);
+        }
+
+        private MercadoComCotacaoConfiguravel(String nome, Map<String, BigDecimal> precos, String protocolo,
+                                              RuntimeException falhaNaCotacao) {
+            this.nome = nome;
+            this.precos = precos;
+            this.protocolo = protocolo;
+            this.falhaNaCotacao = falhaNaCotacao;
+        }
+
+        @Override
+        public String nome() {
+            return nome;
+        }
+
+        @Override
+        public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> itens) {
+            chamadasCotacao++;
+            if (falhaNaCotacao != null) {
+                falhaLancada = falhaNaCotacao;
+                throw falhaNaCotacao;
+            }
+            return precos;
+        }
+
+        @Override
+        public BigDecimal frete(Map<String, Integer> itens) {
+            return BigDecimal.ZERO;
+        }
+
+        @Override
+        public String comprar(Map<String, Integer> itens, Map<String, BigDecimal> precosUnitarios) {
+            chamadasCompra++;
+            return protocolo;
+        }
+    }
+
+    private static final class MapaDePrecosComFalhaDeLeitura extends AbstractMap<String, BigDecimal> {
+        private boolean falhaProduzida;
+
+        @Override
+        public BigDecimal get(Object chave) {
+            throw falhaDeLeitura();
+        }
+
+        @Override
+        public Set<Entry<String, BigDecimal>> entrySet() {
+            throw falhaDeLeitura();
+        }
+
+        private IllegalStateException falhaDeLeitura() {
+            falhaProduzida = true;
+            return new IllegalStateException("Falha simulada durante a leitura dos precos");
+        }
     }
 
     private static final class MercadoQueRegistraOperacoes implements Mercado {

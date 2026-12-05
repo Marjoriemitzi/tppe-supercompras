@@ -40,8 +40,24 @@ public class SistemaCompras {
         listas.clear();
 
         ResultadoRodada resultado = montarResultado(cotacao, protocolo, listasDaRodada);
+        RuntimeException primeiraFalha = null;
+        int totalFalhas = 0;
         for (Pedido pedido : resultado.getPedidos()) {
-            repo.salvar(pedido);
+            try {
+                repo.salvar(pedido);
+            } catch (RuntimeException e) {
+                totalFalhas++;
+                if (primeiraFalha == null) {
+                    primeiraFalha = e;
+                }
+            }
+        }
+        if (primeiraFalha != null) {
+            throw new PersistenciaException(
+                    "Falha ao salvar " + totalFalhas + " de " + resultado.getPedidos().size()
+                            + " pedido(s) da compra confirmada (protocolo=" + protocolo
+                            + ", mercado=" + cotacao.nomeMercado() + ")",
+                    primeiraFalha);
         }
         return resultado;
     }

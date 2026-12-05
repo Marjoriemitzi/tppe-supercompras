@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 /**
  * Repositorio JDBC de pedidos com consultas parametrizadas, transacoes atomicas
@@ -52,6 +53,8 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
 
     private static final String SQL_SELECT_ITENS =
             "SELECT sku, quantidade, valor FROM pedido_item WHERE pedido_id = ? ORDER BY sku";
+
+    private static final Pattern COMPRADOR_ID_VALIDO = Pattern.compile("[a-z0-9][a-z0-9_.-]{2,29}");
 
     private final Connection conexao;
 
@@ -98,7 +101,7 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
 
     @Override
     public List<Pedido> buscarPorComprador(String compradorId) {
-        if (compradorId == null) {
+        if (compradorId == null || !COMPRADOR_ID_VALIDO.matcher(compradorId).matches()) {
             return List.of();
         }
         assert conexao != null : "Conexao JDBC deve estar inicializada";

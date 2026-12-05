@@ -2,12 +2,14 @@ package supercompras;
 
 import java.math.BigDecimal;
 import java.util.*;
+import java.util.logging.Logger;
 
 /**
  * Compras coletivas de supermercado.
  * (código legado: funciona "na maioria dos casos")
  */
 public class SistemaCompras {
+    private static final Logger LOGGER = Logger.getLogger(SistemaCompras.class.getName());
     private static final BigDecimal PRECO_MINIMO = new BigDecimal("0.01");
 
     public List<Mercado> mercados;
@@ -139,7 +141,7 @@ public class SistemaCompras {
     }
 
     private static void registrarDesqualificacao() {
-        System.out.println("Cotacao desqualificada");
+        LOGGER.warning("Cotacao desqualificada");
     }
 
     private record CotacaoValida(Mercado mercado, String nome, Map<String, BigDecimal> precos, BigDecimal frete) {

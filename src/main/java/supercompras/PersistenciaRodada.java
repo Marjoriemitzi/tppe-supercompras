@@ -1,6 +1,7 @@
 package supercompras;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -22,8 +23,11 @@ final class PersistenciaRodada {
         assert pedidos != null : "Lista de pedidos nao pode ser nula";
         assert protocolo != null && !protocolo.isBlank() : "Protocolo confirmado deve ser preenchido";
 
+        List<Pedido> pedidosOrdenados = new ArrayList<>(pedidos);
+        pedidosOrdenados.sort(Comparator.comparing(Pedido::getCompradorId));
+
         List<RuntimeException> falhas = new ArrayList<>();
-        for (Pedido pedido : pedidos) {
+        for (Pedido pedido : pedidosOrdenados) {
             try {
                 repositorio.salvar(pedido);
             } catch (RuntimeException e) {

@@ -52,7 +52,7 @@ public class SistemaCompras {
 
     private Map<String, Map<String, Integer>> consumirListasPendentes() {
         assert !listas.isEmpty() : "Listas pendentes nao podem estar vazias apos compra confirmada";
-        Map<String, Map<String, Integer>> snapshot = new LinkedHashMap<>(listas);
+        Map<String, Map<String, Integer>> snapshot = new TreeMap<>(listas);
         listas.clear();
         return snapshot;
     }

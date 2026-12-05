@@ -310,4 +310,87 @@ public class EncerramentoRodadaTest {
         assertEquals("Mercado Fiel", resultado.getMercadoVencedor());
         assertEquals("PROT-DEF", resultado.getProtocolo());
     }
+
+    @Test
+    public void devePreservarListasQuandoCompraLancaRuntimeExceptionOuProtocoloNulo() {
+        MercadoFalso mercadoRuntime = new MercadoFalso("Mercado Runtime")
+                .comPreco("LEI-0001", "4.00")
+                .comFrete("1.00")
+                .falhandoNaCompra(new IllegalStateException("falha inesperada"));
+        RepositorioEmMemoria repo = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercadoRuntime), repo);
+
+        sistema.receberLista("ana", Map.of("LEI-0001", 2));
+        assertThrows(CompraNaoRealizadaException.class, sistema::fecharRodada);
+        assertEquals(1, sistema.listas.size());
+
+        mercadoRuntime.falhandoNaCompra(null).comProtocolo(null);
+        assertThrows(CompraNaoRealizadaException.class, sistema::fecharRodada);
+        assertEquals(1, sistema.listas.size());
+        assertTrue(repo.todosSalvos().isEmpty());
+    }
+
+    @Test
+    public void devePreservarListasENaoComprarQuandoFreteFalhaOuRetornaNulo() {
+        MercadoFalso mercadoSemFrete = new MercadoFalso("Mercado Sem Frete")
+                .comPreco("LEI-0001", "4.00")
+                .falhandoNoFrete(new MercadoIndisponivelException("frete fora do ar"));
+        RepositorioEmMemoria repo = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercadoSemFrete), repo);
+
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+        assertThrows(SemCotacaoValidaException.class, sistema::fecharRodada);
+        assertEquals(0, mercadoSemFrete.getChamadasComprar());
+        assertEquals(1, sistema.listas.size());
+
+        mercadoSemFrete.falhandoNoFrete(null).comFrete(null);
+        assertThrows(SemCotacaoValidaException.class, sistema::fecharRodada);
+        assertEquals(0, mercadoSemFrete.getChamadasComprar());
+        assertEquals(1, sistema.listas.size());
+    }
+
+    @Test
+    public void devePropagarErrorNaCotacaoSemEngolirPreservandoListas() {
+        MercadoFalso mercadoFatal = new MercadoFalso("Mercado Fatal")
+                .falhandoNaCotacao(new AssertionError("erro grave na cotacao"));
+        RepositorioEmMemoria repo = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercadoFatal), repo);
+
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+
+        assertThrows(AssertionError.class, sistema::fecharRodada);
+        assertEquals(1, sistema.listas.size());
+        assertEquals(0, mercadoFatal.getChamadasComprar());
+    }
+
+    @Test
+    public void deveTentarSalvarTodosMesmoQuandoTodosOsPedidosFalham() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Total Falha")
+                .comPreco("LEI-0001", "3.00")
+                .comFrete("0.00")
+                .comProtocolo("PROT-ALL-FAIL");
+        RuntimeException erro1 = new PersistenciaException("erro 1", new RuntimeException());
+        RuntimeException erro2 = new PersistenciaException("erro 2", new RuntimeException());
+        RuntimeException erro3 = new PersistenciaException("erro 3", new RuntimeException());
+        RepositorioEmMemoria repo = new RepositorioEmMemoria()
+                .falharAoSalvar("ana", erro1)
+                .falharAoSalvar("bia", erro2)
+                .falharAoSalvar("carlos", erro3);
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repo);
+
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+        sistema.receberLista("bia", Map.of("LEI-0001", 2));
+        sistema.receberLista("carlos", Map.of("LEI-0001", 3));
+
+        PersistenciaException ex = assertThrows(PersistenciaException.class, sistema::fecharRodada);
+
+        assertTrue(repo.todosSalvos().isEmpty());
+        assertTrue(sistema.listas.isEmpty());
+        assertTrue(ex.getMessage().contains("PROT-ALL-FAIL"));
+        assertTrue(ex.getMessage().contains("Mercado Total Falha"));
+        assertSame(erro1, ex.getCause());
+        assertEquals(2, ex.getSuppressed().length);
+        assertSame(erro2, ex.getSuppressed()[0]);
+        assertSame(erro3, ex.getSuppressed()[1]);
+    }
 }

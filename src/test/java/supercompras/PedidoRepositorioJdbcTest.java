@@ -369,6 +369,44 @@ public class PedidoRepositorioJdbcTest {
         }
     }
 
+    @Test
+    public void deveRetornarListaVaziaParaCompradorIdForaDoFormatoRn01SemConsultarNemAlterarBanco() throws Exception {
+        try (Connection c = abrirConexaoEmMemoria()) {
+            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(c);
+            repo.salvar(criarPedido("PROT-VAL-min", "a12", "Mercado A", "PROT-VAL"));
+            String idLimite30 = "a123456789_.-0123456789abcdef0";
+            repo.salvar(criarPedido("PROT-VAL-max", idLimite30, "Mercado A", "PROT-VAL"));
+
+            try (PreparedStatement ps = c.prepareStatement(
+                    "INSERT INTO pedido (id, comprador_id, mercado, protocolo, subtotal, frete, total) "
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?)")) {
+                ps.setString(1, "PROT-LEG-invalido");
+                ps.setString(2, "ANA_MAIUSCULA");
+                ps.setString(3, "Mercado A");
+                ps.setString(4, "PROT-LEG");
+                ps.setBigDecimal(5, new BigDecimal("10.00"));
+                ps.setBigDecimal(6, new BigDecimal("0.00"));
+                ps.setBigDecimal(7, new BigDecimal("10.00"));
+                ps.executeUpdate();
+            }
+
+            assertTrue(repo.buscarPorComprador("ANA_MAIUSCULA").isEmpty());
+            assertTrue(repo.buscarPorComprador("ab").isEmpty());
+            assertTrue(repo.buscarPorComprador(idLimite30 + "1").isEmpty());
+            assertTrue(repo.buscarPorComprador("_ana").isEmpty());
+            assertTrue(repo.buscarPorComprador(".ana").isEmpty());
+            assertTrue(repo.buscarPorComprador("-ana").isEmpty());
+            assertTrue(repo.buscarPorComprador("ana\n").isEmpty());
+            assertTrue(repo.buscarPorComprador("ana silva").isEmpty());
+            assertTrue(repo.buscarPorComprador("an\u00e1").isEmpty());
+            assertTrue(repo.buscarPorComprador("a\u0661\u0662").isEmpty());
+            assertTrue(repo.buscarPorComprador("").isEmpty());
+
+            assertEquals(1, repo.buscarPorComprador("a12").size());
+            assertEquals(1, repo.buscarPorComprador(idLimite30).size());
+        }
+    }
+
     private Connection criarConexaoMonitorada(Connection real, AtomicInteger conexoesFechadas,
                                               AtomicInteger recursosAbertos, AtomicInteger recursosFechados) {
         return (Connection) Proxy.newProxyInstance(

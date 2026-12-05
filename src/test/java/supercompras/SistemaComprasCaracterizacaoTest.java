@@ -6,8 +6,8 @@ import java.util.*;
 import org.junit.Test;
 
 /**
- * Testes de caracterizacao: registram o comportamento ATUAL do legado
- * (mesmo quando errado) para garantir seguranca antes de refatorar.
+ * Testes de caracterizacao: registram o comportamento esperado do sistema
+ * e sao atualizados quando uma regra de negocio substitui o legado.
  */
 public class SistemaComprasCaracterizacaoTest {
 
@@ -39,25 +39,32 @@ public class SistemaComprasCaracterizacaoTest {
     }
 
     @Test
-    public void legadoIgnoraListaNulaSemLancarExcecao() {
+    public void rejeitaListaNulaComEntradaInvalidaConformeRN02() {
         RepositorioEmMemoria repo = new RepositorioEmMemoria();
         SistemaCompras sistema = new SistemaCompras(List.of(), repo);
 
-        sistema.receberLista("ana", null);
-
-        assertTrue(sistema.listas.isEmpty());
+        try {
+            sistema.receberLista("ana", null);
+            fail("Deveria lancar EntradaInvalidaException para lista nula");
+        } catch (EntradaInvalidaException esperado) {
+            assertTrue(sistema.listas.isEmpty());
+        }
     }
 
     @Test
-    public void legadoSobrescreveListaQuandoMesmoCompradorEnviaDuasVezes() {
+    public void rejeitaSegundaListaDoMesmoCompradorConformeRN02() {
         RepositorioEmMemoria repo = new RepositorioEmMemoria();
         SistemaCompras sistema = new SistemaCompras(List.of(), repo);
 
         sistema.receberLista("ana", Map.of("LEI-0001", 1));
-        sistema.receberLista("ana", Map.of("LEI-0001", 5));
 
-        assertEquals(1, sistema.listas.size());
-        assertEquals(Integer.valueOf(5), sistema.listas.get("ana").get("LEI-0001"));
+        try {
+            sistema.receberLista("ana", Map.of("LEI-0001", 5));
+            fail("Deveria lancar EntradaInvalidaException para comprador duplicado");
+        } catch (EntradaInvalidaException esperado) {
+            assertEquals(1, sistema.listas.size());
+            assertEquals(Integer.valueOf(1), sistema.listas.get("ana").get("LEI-0001"));
+        }
     }
 
     @Test

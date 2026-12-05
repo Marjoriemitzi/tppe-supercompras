@@ -85,7 +85,7 @@ public class SistemaCompras {
                         total += p.doubleValue() * lote.get(sku);
                     }
                 }
-            } catch (Throwable t) {
+            } catch (MercadoIndisponivelException | RuntimeException t) {
                 System.out.println("erro no mercado " + m.nome());
                 continue;
             }

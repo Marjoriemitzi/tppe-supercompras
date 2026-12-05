@@ -3,6 +3,7 @@ package supercompras;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,8 +11,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.logging.Logger;
 
-/**
- * Fachada para orquestracao das rodadas de compras coletivas.
+/** Fachada para orquestracao das rodadas de compras coletivas
  */
 public class SistemaCompras {
     private static final Logger LOGGER = Logger.getLogger(SistemaCompras.class.getName());
@@ -20,6 +20,7 @@ public class SistemaCompras {
     private final List<Mercado> mercados;
     private final PedidoRepositorio repo;
     final Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
+    private final ServicoCompra servicoCompra = new ServicoCompra();
 
     public SistemaCompras(List<Mercado> mercados, PedidoRepositorio repo) {
         if (mercados == null) {
@@ -48,8 +49,10 @@ public class SistemaCompras {
             throw new IllegalStateException("Nao ha listas pendentes para fechar a rodada");
         }
         Map<String, Integer> lote = LoteCompras.consolidar(listas);
-        CotacaoSelecionada cotacao = selecionarCotacao(lote);
-        String protocolo = confirmarCompra(cotacao, lote);
+        List<CotacaoValida> cotacoes = ordenarPorMenorSubtotal(lote, coletarCotacoes(lote));
+        ServicoCompra.CompraRealizada compra = servicoCompra.comprar(lote, comoCandidatos(cotacoes));
+        CotacaoSelecionada cotacao = cotacaoDaCompra(compra, cotacoes);
+        String protocolo = compra.protocolo();
         Map<String, Map<String, Integer>> listasDaRodada = consumirListasPendentes();
 
         ResultadoRodada resultado = montarResultado(cotacao, protocolo, listasDaRodada);
@@ -64,26 +67,22 @@ public class SistemaCompras {
         return snapshot;
     }
 
-    private CotacaoSelecionada selecionarCotacao(Map<String, Integer> lote) {
-        List<CotacaoValida> cotacoes = coletarCotacoes(lote);
-        CotacaoValida vencedora = selecionarPorMenorSubtotal(lote, cotacoes);
-        if (vencedora == null) {
-            throw new SemCotacaoValidaException("Nenhum mercado apresentou cotacao valida para a rodada");
+    private static List<ServicoCompra.Candidato> comoCandidatos(List<CotacaoValida> cotacoes) {
+        List<ServicoCompra.Candidato> candidatos = new ArrayList<>();
+        for (CotacaoValida cotacao : cotacoes) {
+            candidatos.add(new ServicoCompra.Candidato(cotacao.mercado(), cotacao.precos()));
         }
-        return new CotacaoSelecionada(vencedora.mercado(), vencedora.nome(), vencedora.precos(), vencedora.frete());
+        return candidatos;
     }
 
-    private String confirmarCompra(CotacaoSelecionada cotacao, Map<String, Integer> lote) {
-        String protocolo;
-        try {
-            protocolo = cotacao.mercado().comprar(lote, cotacao.precos());
-        } catch (MercadoIndisponivelException | RuntimeException e) {
-            throw new CompraNaoRealizadaException("Nenhum mercado com cotacao valida aceitou a compra");
+    private static CotacaoSelecionada cotacaoDaCompra(ServicoCompra.CompraRealizada compra,
+                                                      List<CotacaoValida> cotacoes) {
+        for (CotacaoValida cotacao : cotacoes) {
+            if (cotacao.mercado() == compra.mercado()) {
+                return new CotacaoSelecionada(cotacao.mercado(), cotacao.nome(), compra.precos(), cotacao.frete());
+            }
         }
-        if (protocolo == null || protocolo.isBlank()) {
-            throw new CompraNaoRealizadaException("Mercado retornou protocolo invalido ao confirmar compra");
-        }
-        return protocolo;
+        throw new AssertionError("Mercado da compra deve estar entre as cotacoes validas");
     }
 
     private ResultadoRodada montarResultado(CotacaoSelecionada cotacao, String protocolo,
@@ -175,21 +174,19 @@ public class SistemaCompras {
         }
     }
 
-    private static CotacaoValida selecionarPorMenorSubtotal(Map<String, Integer> lote,
-                                                            List<CotacaoValida> cotacoes) {
-        CotacaoValida vencedora = null;
-        double menorSubtotal = 999999999;
-        for (CotacaoValida cotacao : cotacoes) {
-            double subtotal = 0;
-            for (Map.Entry<String, BigDecimal> item : cotacao.precos().entrySet()) {
-                subtotal += item.getValue().doubleValue() * lote.get(item.getKey());
-            }
-            if (subtotal < menorSubtotal) {
-                menorSubtotal = subtotal;
-                vencedora = cotacao;
-            }
+    private static List<CotacaoValida> ordenarPorMenorSubtotal(Map<String, Integer> lote,
+                                                               List<CotacaoValida> cotacoes) {
+        List<CotacaoValida> ordenadas = new ArrayList<>(cotacoes);
+        ordenadas.sort(Comparator.comparingDouble(cotacao -> subtotal(lote, cotacao)));
+        return ordenadas;
+    }
+
+    private static double subtotal(Map<String, Integer> lote, CotacaoValida cotacao) {
+        double subtotal = 0;
+        for (Map.Entry<String, BigDecimal> item : cotacao.precos().entrySet()) {
+            subtotal += item.getValue().doubleValue() * lote.get(item.getKey());
         }
-        return vencedora;
+        return subtotal;
     }
 
     private static void registrarDesqualificacao() {

@@ -170,7 +170,7 @@ O mapeamento verificável de *code smells*, refatorações aplicadas, ciclo TDD 
 | Integrante | Matrícula | GitHub | Foco Principal |
 | :--- | :--- | :--- | :--- |
 | Vinicius Castelo | `200062883` | [@Vini47](https://github.com/Vini47) | Rateio Maior Resto (RN-07) e Modelos (RN-09) |
-| Sunamita Vitória | *(preencher)* | [@Sunamit](https://github.com/Sunamit) | Compra e Fail-Over (RN-08) |
+| Sunamita Vitória | `221008697` | [@Sunamit](https://github.com/Sunamit) | Compra e Fail-Over (RN-08) |
 
 ### 🔹 Dupla 4 — Encerramento, Integração e Persistência JDBC
 

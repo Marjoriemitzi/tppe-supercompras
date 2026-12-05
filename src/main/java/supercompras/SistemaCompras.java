@@ -8,11 +8,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.logging.Logger;
 
 /**
  * Fachada para orquestracao das rodadas de compras coletivas.
  */
 public class SistemaCompras {
+    private static final Logger LOGGER = Logger.getLogger(SistemaCompras.class.getName());
+    private static final BigDecimal PRECO_MINIMO = new BigDecimal("0.01");
+
     private final List<Mercado> mercados;
     private final PedidoRepositorio repo;
     final Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
@@ -29,6 +33,7 @@ public class SistemaCompras {
     }
 
     public void receberLista(String compradorId, Map<String, Integer> itens) {
+        ValidadorEntrada.validarCompradorId(compradorId);
         System.out.println("Recebendo lista de " + compradorId + " com itens " + itens);
         if (itens == null) {
             return;
@@ -40,7 +45,7 @@ public class SistemaCompras {
         if (listas.isEmpty()) {
             throw new IllegalStateException("Nao ha listas pendentes para fechar a rodada");
         }
-        Map<String, Integer> lote = consolidarLote(listas);
+        Map<String, Integer> lote = LoteCompras.consolidar(listas);
         CotacaoSelecionada cotacao = selecionarCotacao(lote);
         String protocolo = confirmarCompra(cotacao, lote);
         Map<String, Map<String, Integer>> listasDaRodada = consumirListasPendentes();
@@ -57,57 +62,13 @@ public class SistemaCompras {
         return snapshot;
     }
 
-    private Map<String, Integer> consolidarLote(Map<String, Map<String, Integer>> listasPendentes) {
-        Map<String, Integer> lote = new TreeMap<>();
-        for (Map<String, Integer> itens : listasPendentes.values()) {
-            for (Map.Entry<String, Integer> entrada : itens.entrySet()) {
-                lote.merge(entrada.getKey(), entrada.getValue(), Integer::sum);
-            }
-        }
-        return lote;
-    }
-
     private CotacaoSelecionada selecionarCotacao(Map<String, Integer> lote) {
-        Mercado vencedor = null;
-        double melhorTotal = 999999999;
-        Map<String, BigDecimal> melhorPrecos = null;
-        for (Mercado m : mercados) {
-            if (m == null) {
-                continue;
-            }
-            double total = 0;
-            Map<String, BigDecimal> precos;
-            try {
-                precos = m.cotarPrecosUnitarios(lote);
-                for (String sku : lote.keySet()) {
-                    BigDecimal p = precos.get(sku);
-                    if (p != null) {
-                        total += p.doubleValue() * lote.get(sku);
-                    }
-                }
-            } catch (MercadoIndisponivelException | RuntimeException t) {
-                System.out.println("erro no mercado " + m.nome());
-                continue;
-            }
-            if (total < melhorTotal) {
-                melhorTotal = total;
-                vencedor = m;
-                melhorPrecos = precos;
-            }
-        }
-        if (vencedor == null) {
+        List<CotacaoValida> cotacoes = coletarCotacoes(lote);
+        CotacaoValida vencedora = selecionarPorMenorSubtotal(lote, cotacoes);
+        if (vencedora == null) {
             throw new SemCotacaoValidaException("Nenhum mercado apresentou cotacao valida para a rodada");
         }
-        BigDecimal freteLote;
-        try {
-            freteLote = vencedor.frete(lote);
-        } catch (MercadoIndisponivelException | RuntimeException e) {
-            throw new SemCotacaoValidaException("Falha ao consultar frete do mercado selecionado");
-        }
-        if (freteLote == null) {
-            throw new SemCotacaoValidaException("Frete invalido retornado pelo mercado selecionado");
-        }
-        return new CotacaoSelecionada(vencedor, vencedor.nome(), melhorPrecos, freteLote);
+        return new CotacaoSelecionada(vencedora.mercado(), vencedora.nome(), vencedora.precos(), vencedora.frete());
     }
 
     private String confirmarCompra(CotacaoSelecionada cotacao, Map<String, Integer> lote) {
@@ -168,5 +129,71 @@ public class SistemaCompras {
 
     private record CotacaoSelecionada(Mercado mercado, String nomeMercado,
                                       Map<String, BigDecimal> precos, BigDecimal frete) {
+    }
+
+    private List<CotacaoValida> coletarCotacoes(Map<String, Integer> lote) {
+        List<CotacaoValida> cotacoes = new ArrayList<>();
+        for (Mercado mercado : mercados) {
+            CotacaoValida cotacao = coletarCotacao(mercado, lote);
+            if (cotacao == null) {
+                registrarDesqualificacao();
+            } else {
+                cotacoes.add(cotacao);
+            }
+        }
+        return cotacoes;
+    }
+
+    private static CotacaoValida coletarCotacao(Mercado mercado, Map<String, Integer> lote) {
+        try {
+            String nome = mercado.nome();
+            if (nome == null || nome.isBlank()) {
+                return null;
+            }
+            Map<String, BigDecimal> precosExternos = mercado.cotarPrecosUnitarios(lote);
+            if (precosExternos == null) {
+                return null;
+            }
+            Map<String, BigDecimal> precosCapturados = new LinkedHashMap<>();
+            for (String sku : lote.keySet()) {
+                BigDecimal precoUnitario = precosExternos.get(sku);
+                if (precoUnitario == null || precoUnitario.compareTo(PRECO_MINIMO) < 0) {
+                    return null;
+                }
+                precosCapturados.put(sku, precoUnitario);
+            }
+            Map<String, BigDecimal> precosProtegidos = Collections.unmodifiableMap(precosCapturados);
+            BigDecimal frete = mercado.frete(lote);
+            if (frete == null || frete.signum() < 0) {
+                return null;
+            }
+            return new CotacaoValida(mercado, nome, precosProtegidos, frete);
+        } catch (MercadoIndisponivelException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static CotacaoValida selecionarPorMenorSubtotal(Map<String, Integer> lote,
+                                                            List<CotacaoValida> cotacoes) {
+        CotacaoValida vencedora = null;
+        double menorSubtotal = 999999999;
+        for (CotacaoValida cotacao : cotacoes) {
+            double subtotal = 0;
+            for (Map.Entry<String, BigDecimal> item : cotacao.precos().entrySet()) {
+                subtotal += item.getValue().doubleValue() * lote.get(item.getKey());
+            }
+            if (subtotal < menorSubtotal) {
+                menorSubtotal = subtotal;
+                vencedora = cotacao;
+            }
+        }
+        return vencedora;
+    }
+
+    private static void registrarDesqualificacao() {
+        LOGGER.warning("Cotacao desqualificada");
+    }
+
+    private record CotacaoValida(Mercado mercado, String nome, Map<String, BigDecimal> precos, BigDecimal frete) {
     }
 }

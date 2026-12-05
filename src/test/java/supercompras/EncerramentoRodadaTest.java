@@ -1,6 +1,7 @@
 package supercompras;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -143,5 +144,32 @@ public class EncerramentoRodadaTest {
         assertThrows(AssertionError.class, sistema::fecharRodada);
         assertEquals(1, sistema.listas.size());
         assertTrue(repo.todosSalvos().isEmpty());
+    }
+
+    @Test
+    public void deveContinuarSalvandoDemaisPedidosELancarPersistenciaExceptionComContexto() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Popular")
+                .comPreco("LEI-0001", "5.00")
+                .comFrete("3.00")
+                .comProtocolo("PROT-900");
+        RuntimeException falhaBia = new PersistenciaException("erro disco bia", new RuntimeException("io"));
+        RepositorioEmMemoria repo = new RepositorioEmMemoria()
+                .falharAoSalvar("bia", falhaBia);
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repo);
+
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+        sistema.receberLista("bia", Map.of("LEI-0001", 2));
+        sistema.receberLista("carlos", Map.of("LEI-0001", 3));
+
+        PersistenciaException ex = assertThrows(PersistenciaException.class, sistema::fecharRodada);
+
+        assertEquals(2, repo.todosSalvos().size());
+        assertEquals(1, repo.buscarPorComprador("ana").size());
+        assertEquals(0, repo.buscarPorComprador("bia").size());
+        assertEquals(1, repo.buscarPorComprador("carlos").size());
+        assertTrue(sistema.listas.isEmpty());
+        assertTrue(ex.getMessage().contains("PROT-900"));
+        assertTrue(ex.getMessage().contains("Mercado Popular"));
+        assertSame(falhaBia, ex.getCause());
     }
 }

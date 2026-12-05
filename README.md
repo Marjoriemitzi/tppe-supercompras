@@ -156,7 +156,7 @@ O mapeamento verificável de *code smells*, refatorações aplicadas, ciclo TDD 
 | Integrante | Matrícula | GitHub | Foco Principal |
 | :--- | :--- | :--- | :--- |
 | Marjorie Mitzi | *(preencher)* | [@Marjoriemitzi](https://github.com/Marjoriemitzi) | Setup, Dublês, Caracterização, RN-01 |
-| Gabriela | *(preencher)* | *@usuario* | Barricada, RN-02, Logs seguros |
+| Gabriela Dourado | *(preencher)* | [@gabrieladouradof](https://github.com/gabrieladouradof) | Barricada, RN-02, Logs seguros |
 
 ### 🔹 Dupla 2 — Lote, Cotação e Precisão Monetária
 
@@ -170,7 +170,7 @@ O mapeamento verificável de *code smells*, refatorações aplicadas, ciclo TDD 
 | Integrante | Matrícula | GitHub | Foco Principal |
 | :--- | :--- | :--- | :--- |
 | Vinicius Castelo | `200062883` | [@Vini47](https://github.com/Vini47) | Rateio Maior Resto (RN-07) e Modelos (RN-09) |
-| *(Integrante 6)* | *(preencher)* | *@usuario* | Compra e Fail-Over (RN-08) |
+| Sunamita Vitória | *(preencher)* | [@Sunamit](https://github.com/Sunamit) | Compra e Fail-Over (RN-08) |
 
 ### 🔹 Dupla 4 — Encerramento, Integração e Persistência JDBC
 

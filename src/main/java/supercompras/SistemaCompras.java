@@ -100,7 +100,7 @@ public class SistemaCompras {
                     }
                 }
                 // frete a gente soma depois
-            } catch (Throwable t) {
+            } catch (MercadoIndisponivelException | RuntimeException e) {
                 System.out.println("erro no mercado " + mercado.nome());
                 continue;
             }

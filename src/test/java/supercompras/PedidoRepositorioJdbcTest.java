@@ -306,6 +306,69 @@ public class PedidoRepositorioJdbcTest {
         }
     }
 
+    @Test
+    public void deveRecuperarMultiplosPedidosDoMesmoCompradorOrdenadosPorIdSemMisturarItens() throws Exception {
+        try (Connection c = abrirConexaoEmMemoria()) {
+            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(c);
+
+            Pedido p2 = criarPedido("PROT-02-ana", "ana", "Mercado Dois", "PROT-02");
+            Pedido p1 = criarPedido("PROT-01-ana", "ana", "Mercado Um", "PROT-01");
+            Map<String, Integer> itensP1 = new LinkedHashMap<>();
+            itensP1.put("CAF-0010", 4);
+            Map<String, BigDecimal> valoresP1 = new LinkedHashMap<>();
+            valoresP1.put("CAF-0010", new BigDecimal("36.00"));
+            p1.setItens(itensP1);
+            p1.setValoresPorSku(valoresP1);
+            p1.setSubtotal(new BigDecimal("36.00"));
+            p1.setFrete(new BigDecimal("4.00"));
+            p1.setTotal(new BigDecimal("40.00"));
+
+            repo.salvar(p2);
+            repo.salvar(p1);
+
+            List<Pedido> pedidos = repo.buscarPorComprador("ana");
+            assertEquals(2, pedidos.size());
+            assertEquals("PROT-01-ana", pedidos.get(0).getId());
+            assertEquals("Mercado Um", pedidos.get(0).getMercado());
+            assertEquals(1, pedidos.get(0).getItens().size());
+            assertEquals(Integer.valueOf(4), pedidos.get(0).getItens().get("CAF-0010"));
+
+            assertEquals("PROT-02-ana", pedidos.get(1).getId());
+            assertEquals("Mercado Dois", pedidos.get(1).getMercado());
+            assertEquals(2, pedidos.get(1).getItens().size());
+            assertEquals(Integer.valueOf(2), pedidos.get(1).getItens().get("LEI-0001"));
+        }
+    }
+
+    @Test
+    public void devePreservarExcecaoOriginalQuandoRollbackOuRestauracaoAutoCommitTambemFalham() throws Exception {
+        try (Connection real = abrirConexaoEmMemoria()) {
+            Connection sabotada = (Connection) Proxy.newProxyInstance(
+                    Connection.class.getClassLoader(),
+                    new Class<?>[] { Connection.class },
+                    (proxy, method, args) -> {
+                        if ("rollback".equals(method.getName())) {
+                            throw new SQLException("falha simulada no rollback");
+                        }
+                        if ("setAutoCommit".equals(method.getName()) && Boolean.TRUE.equals(args[0])) {
+                            throw new SQLException("falha simulada ao restaurar autoCommit");
+                        }
+                        return invocar(real, method, args);
+                    });
+
+            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(sabotada);
+            Pedido invalido = criarPedido("PROT-SUP-ana", "ana", "Mercado A", "PROT-SUP");
+            invalido.getValoresPorSku().put("ARR-0002", null);
+
+            PersistenciaException ex = assertThrows(PersistenciaException.class, () -> repo.salvar(invalido));
+
+            assertNotNull(ex.getCause());
+            assertEquals(2, ex.getSuppressed().length);
+            assertTrue(ex.getSuppressed()[0] instanceof SQLException);
+            assertTrue(ex.getSuppressed()[1] instanceof SQLException);
+        }
+    }
+
     private Connection criarConexaoMonitorada(Connection real, AtomicInteger conexoesFechadas,
                                               AtomicInteger recursosAbertos, AtomicInteger recursosFechados) {
         return (Connection) Proxy.newProxyInstance(

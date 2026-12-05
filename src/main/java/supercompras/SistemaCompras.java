@@ -1,6 +1,8 @@
 package supercompras;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,7 +18,13 @@ public class SistemaCompras {
     final Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
 
     public SistemaCompras(List<Mercado> mercados, PedidoRepositorio repo) {
-        this.mercados = mercados;
+        if (mercados == null) {
+            throw new IllegalArgumentException("Lista de mercados obrigatoria");
+        }
+        if (repo == null) {
+            throw new IllegalArgumentException("Repositorio de pedidos obrigatorio");
+        }
+        this.mercados = Collections.unmodifiableList(new ArrayList<>(mercados));
         this.repo = repo;
     }
 

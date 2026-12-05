@@ -43,13 +43,18 @@ public class SistemaCompras {
         Map<String, Integer> lote = consolidarLote(listas);
         CotacaoSelecionada cotacao = selecionarCotacao(lote);
         String protocolo = confirmarCompra(cotacao, lote);
-
-        Map<String, Map<String, Integer>> listasDaRodada = new LinkedHashMap<>(listas);
-        listas.clear();
+        Map<String, Map<String, Integer>> listasDaRodada = consumirListasPendentes();
 
         ResultadoRodada resultado = montarResultado(cotacao, protocolo, listasDaRodada);
         PersistenciaRodada.salvarTodos(repo, resultado.getPedidos(), protocolo, cotacao.nomeMercado());
         return resultado;
+    }
+
+    private Map<String, Map<String, Integer>> consumirListasPendentes() {
+        assert !listas.isEmpty() : "Listas pendentes nao podem estar vazias apos compra confirmada";
+        Map<String, Map<String, Integer>> snapshot = new LinkedHashMap<>(listas);
+        listas.clear();
+        return snapshot;
     }
 
     private Map<String, Integer> consolidarLote(Map<String, Map<String, Integer>> listasPendentes) {
@@ -67,6 +72,9 @@ public class SistemaCompras {
         double melhorTotal = 999999999;
         Map<String, BigDecimal> melhorPrecos = null;
         for (Mercado m : mercados) {
+            if (m == null) {
+                continue;
+            }
             double total = 0;
             Map<String, BigDecimal> precos;
             try {
@@ -117,38 +125,45 @@ public class SistemaCompras {
 
     private ResultadoRodada montarResultado(CotacaoSelecionada cotacao, String protocolo,
                                             Map<String, Map<String, Integer>> listasDaRodada) {
+        assert protocolo != null && !protocolo.isBlank() : "Protocolo confirmado obrigatorio";
+        assert !listasDaRodada.isEmpty() : "Rodada deve conter ao menos um comprador";
+
         ResultadoRodada resultado = new ResultadoRodada();
         resultado.mercadoVencedor = cotacao.nomeMercado();
         resultado.protocolo = protocolo;
+        double freteUnitario = cotacao.frete().doubleValue() / listasDaRodada.size();
         double totalLote = 0;
 
         for (Map.Entry<String, Map<String, Integer>> entrada : listasDaRodada.entrySet()) {
-            String comprador = entrada.getKey();
-            Map<String, Integer> itens = entrada.getValue();
-            Pedido p = new Pedido();
-            p.setId(protocolo + "-" + comprador);
-            p.setCompradorId(comprador);
-            p.setMercado(cotacao.nomeMercado());
-            p.setProtocolo(protocolo);
-            p.setItens(itens);
-            double sub = 0;
-            Map<String, BigDecimal> valores = new HashMap<>();
-            for (String sku : itens.keySet()) {
-                double v = cotacao.precos().get(sku).doubleValue() * itens.get(sku);
-                v = Math.round(v * 100) / 100.0;
-                valores.put(sku, BigDecimal.valueOf(v));
-                sub += v;
-            }
-            p.setValoresPorSku(valores);
-            p.setSubtotal(BigDecimal.valueOf(sub));
-            double f = cotacao.frete().doubleValue() / listasDaRodada.size();
-            p.setFrete(BigDecimal.valueOf(Math.round(f * 100) / 100.0));
-            p.setTotal(BigDecimal.valueOf(Math.round((sub + f) * 100) / 100.0));
-            totalLote += sub + f;
-            resultado.pedidos.add(p);
+            Pedido pedido = criarPedido(cotacao, protocolo, entrada.getKey(), entrada.getValue(), freteUnitario);
+            totalLote += pedido.getSubtotal().doubleValue() + freteUnitario;
+            resultado.pedidos.add(pedido);
         }
         resultado.totalLote = BigDecimal.valueOf(Math.round(totalLote * 100) / 100.0);
         return resultado;
+    }
+
+    private Pedido criarPedido(CotacaoSelecionada cotacao, String protocolo, String comprador,
+                               Map<String, Integer> itens, double freteUnitario) {
+        Pedido pedido = new Pedido();
+        pedido.setId(protocolo + "-" + comprador);
+        pedido.setCompradorId(comprador);
+        pedido.setMercado(cotacao.nomeMercado());
+        pedido.setProtocolo(protocolo);
+        pedido.setItens(itens);
+
+        double subtotal = 0;
+        Map<String, BigDecimal> valores = new HashMap<>();
+        for (String sku : itens.keySet()) {
+            double valor = Math.round(cotacao.precos().get(sku).doubleValue() * itens.get(sku) * 100) / 100.0;
+            valores.put(sku, BigDecimal.valueOf(valor));
+            subtotal += valor;
+        }
+        pedido.setValoresPorSku(valores);
+        pedido.setSubtotal(BigDecimal.valueOf(subtotal));
+        pedido.setFrete(BigDecimal.valueOf(Math.round(freteUnitario * 100) / 100.0));
+        pedido.setTotal(BigDecimal.valueOf(Math.round((subtotal + freteUnitario) * 100) / 100.0));
+        return pedido;
     }
 
     private record CotacaoSelecionada(Mercado mercado, String nomeMercado,

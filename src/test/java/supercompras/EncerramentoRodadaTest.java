@@ -1,12 +1,18 @@
 package supercompras;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import org.junit.Test;
 
@@ -171,5 +177,109 @@ public class EncerramentoRodadaTest {
         assertTrue(ex.getMessage().contains("PROT-900"));
         assertTrue(ex.getMessage().contains("Mercado Popular"));
         assertSame(falhaBia, ex.getCause());
+    }
+
+    @Test
+    public void deveAcumularMultiplasFalhasComAddSuppressedNaOrdemDeOcorrencia() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Central")
+                .comPreco("LEI-0001", "5.00")
+                .comFrete("4.00")
+                .comProtocolo("PROT-901");
+        RuntimeException falhaAna = new PersistenciaException("falha ana", new RuntimeException("1"));
+        RuntimeException falhaCarlos = new IllegalStateException("falha carlos");
+        RuntimeException falhaDuda = new PersistenciaException("falha duda", new RuntimeException("3"));
+        RepositorioEmMemoria repo = new RepositorioEmMemoria()
+                .falharAoSalvar("ana", falhaAna)
+                .falharAoSalvar("carlos", falhaCarlos)
+                .falharAoSalvar("duda", falhaDuda);
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repo);
+
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+        sistema.receberLista("bia", Map.of("LEI-0001", 1));
+        sistema.receberLista("carlos", Map.of("LEI-0001", 1));
+        sistema.receberLista("duda", Map.of("LEI-0001", 1));
+
+        PersistenciaException ex = assertThrows(PersistenciaException.class, sistema::fecharRodada);
+
+        assertEquals(1, repo.todosSalvos().size());
+        assertEquals(1, repo.buscarPorComprador("bia").size());
+        assertTrue(sistema.listas.isEmpty());
+        assertTrue(ex.getMessage().contains("PROT-901"));
+        assertTrue(ex.getMessage().contains("Mercado Central"));
+        assertSame(falhaAna, ex.getCause());
+        assertEquals(2, ex.getSuppressed().length);
+        assertSame(falhaCarlos, ex.getSuppressed()[0]);
+        assertSame(falhaDuda, ex.getSuppressed()[1]);
+    }
+
+    @Test
+    public void devePropagarErrorNaPersistenciaSemEngolirMantendoListasConsumidas() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Central")
+                .comPreco("LEI-0001", "5.00")
+                .comFrete("0.00")
+                .comProtocolo("PROT-ERR");
+        PedidoRepositorio repoComError = new PedidoRepositorio() {
+            @Override
+            public void salvar(Pedido pedido) {
+                throw new AssertionError("erro fatal na persistencia");
+            }
+
+            @Override
+            public List<Pedido> buscarPorComprador(String compradorId) {
+                return List.of();
+            }
+        };
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repoComError);
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+
+        assertThrows(AssertionError.class, sistema::fecharRodada);
+        assertTrue(sistema.listas.isEmpty());
+    }
+
+    @Test
+    public void deveRegistrarLogWarningSanitizadoEmLinhaUnicaAoFalharPersistencia() {
+        Logger root = Logger.getLogger("");
+        List<LogRecord> registros = new ArrayList<>();
+        Handler coletor = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record != null) {
+                    registros.add(record);
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        root.addHandler(coletor);
+        try {
+            MercadoFalso mercado = new MercadoFalso("Mercado\nFAKE\rINFO")
+                    .comPreco("LEI-0001", "5.00")
+                    .comFrete("0.00")
+                    .comProtocolo("PROT\nINJ");
+            RepositorioEmMemoria repo = new RepositorioEmMemoria()
+                    .falharAoSalvar("ana", new PersistenciaException("erro\nforjado", new RuntimeException()));
+            SistemaCompras sistema = new SistemaCompras(List.of(mercado), repo);
+            sistema.receberLista("ana", Map.of("LEI-0001", 1));
+
+            assertThrows(PersistenciaException.class, sistema::fecharRodada);
+
+            List<LogRecord> avisos = registros.stream()
+                    .filter(r -> r.getLevel().intValue() >= Level.WARNING.intValue())
+                    .toList();
+            assertFalse("Esperava pelo menos um log de nivel WARNING ou superior", avisos.isEmpty());
+            for (LogRecord aviso : avisos) {
+                String msg = aviso.getMessage();
+                assertFalse("Log nao pode conter quebra de linha \\n", msg.contains("\n"));
+                assertFalse("Log nao pode conter retorno de carro \\r", msg.contains("\r"));
+            }
+        } finally {
+            root.removeHandler(coletor);
+        }
     }
 }

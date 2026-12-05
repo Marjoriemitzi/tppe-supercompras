@@ -13,12 +13,343 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import java.util.logging.SimpleFormatter;
+import java.util.regex.Pattern;
 
 import org.junit.Test;
 
 public class ServicoCotacaoTest {
+
+    @Test
+    public void registraUmaOcorrenciaJulPorMercadoDesqualificado() {
+        MercadoComNomeObservavel a = new MercadoComNomeObservavel("A", "0.00");
+        MercadoComNomeObservavel b = new MercadoComNomeObservavel("B", "2.00");
+        b.cotacao.consultaFrete = () -> new BigDecimal("-1.00");
+
+        List<LogRecord> registros = registraDesqualificacoes(a, b);
+
+        assertTrue("A forneceu preço inválido", a.cotacao.operacoes.contains("A:precos"));
+        assertEquals("B forneceu frete inválido", new BigDecimal("-1.00"), b.cotacao.freteRetornado);
+        assertEquals("Registros JUL de duas desqualificações", 2, registros.size());
+        for (LogRecord registro : registros) {
+            assertEquals("Nível da desqualificação", Level.WARNING, registro.getLevel());
+        }
+    }
+
+    @Test
+    public void registraDesqualificacaoSemPermitirLogInjectionPeloNome() {
+        String nomeExterno = "Mercado de teste\r\nMARCADOR-COTACAO";
+        MercadoComNomeObservavel a = new MercadoComNomeObservavel("A", "0.00");
+        a.consultaNome = () -> nomeExterno;
+
+        List<LogRecord> registros = registraDesqualificacoes(a);
+
+        assertEquals("Nome realmente devolvido pelo mercado", nomeExterno, a.nomeRetornado);
+        assertTrue("A chegou a cotar preços com o nome informado", a.cotacao.operacoes.contains("A:precos"));
+        verificaRegistroSeguro(registros, nomeExterno);
+    }
+
+    @Test
+    public void registraFalhaOperacionalSemExporMensagemInsegura() {
+        String mensagemExterna = "Falha externa de teste\r\nMARCADOR-COTACAO";
+        RuntimeException falha = new IllegalStateException(mensagemExterna);
+        MercadoComNomeObservavel a = new MercadoComNomeObservavel("A", "2.00");
+        a.cotacao.consultaFrete = () -> { throw falha; };
+
+        List<LogRecord> registros = registraDesqualificacoes(a);
+
+        assertSame("Falha realmente lançada pelo frete", falha, a.cotacao.falhaLancadaNoFrete);
+        verificaRegistroSeguro(registros, mensagemExterna);
+    }
+
+    @Test
+    public void continuaComMercadoSaudavelQuandoOutroFalhaNoNome() {
+        RuntimeException falha = new IllegalStateException("Falha simulada na consulta do nome");
+        MercadoComNomeObservavel a = new MercadoComNomeObservavel("A", "2.00");
+        a.consultaNome = () -> { throw falha; };
+
+        verificaCompraAposConsulta(List.of(a), new MercadoComNomeObservavel("B", "5.00"));
+
+        assertSame(falha, a.falhaNoNome);
+        assertEquals("Consultas ao nome de A", 1, a.chamadasNome);
+        assertTrue("Nenhuma operação adicional em A", a.cotacao.operacoes.isEmpty());
+    }
+
+    @Test
+    public void naoRepeteConsultaAoNomeAoTratarFalhaOperacional() {
+        MercadoComNomeObservavel a = new MercadoComNomeObservavel("A", "2.00");
+        a.consultaNome = () -> a.nomeSomenteNaPrimeiraConsulta("Mercado A");
+        MercadoIndisponivelException falha = new MercadoIndisponivelException("Frete indisponível");
+        a.cotacao.consultaFrete = () -> { throw falha; };
+
+        verificaCompraAposConsulta(List.of(a), new MercadoComNomeObservavel("B", "5.00"));
+
+        assertSame(falha, a.cotacao.falhaLancadaNoFrete);
+        assertEquals("Consultas ao nome de A", 1, a.chamadasNome);
+        assertEquals(List.of("A:precos", "A:frete"), a.cotacao.operacoes);
+    }
+
+    @Test
+    public void propagaAssertionErrorLancadoDuranteConsultaDoNome() {
+        verificaErroNoNome(new AssertionError("Erro simulado na consulta do nome"));
+    }
+
+    @Test
+    public void propagaOutOfMemoryErrorSimuladoDuranteConsultaDoNome() {
+        verificaErroNoNome(new OutOfMemoryError("Erro simulado na consulta do nome"));
+    }
+
+    @Test
+    public void reutilizaNomeValidadoSemConsultarMercadoNovamente() {
+        String nome = " Mercado D'Ávila; Centro ";
+        MercadoComNomeObservavel a = new MercadoComNomeObservavel("A", "2.00");
+        a.consultaNome = () -> a.nomeSomenteNaPrimeiraConsulta(nome);
+
+        ResultadoRodada resultado = verificaCompraAposConsulta(List.of(), a);
+
+        assertEquals("Consultas ao nome do vencedor", 1, a.chamadasNome);
+        assertEquals(nome, resultado.getMercadoVencedor());
+        assertEquals(nome, resultado.getPedidos().get(0).getMercado());
+    }
+
+    @Test
+    public void reutilizaFretePositivoValidadoSemConsultarMercadoNovamente() {
+        BigDecimal frete = new BigDecimal("1.25");
+        RodadaComFrete rodada = new RodadaComFrete(frete);
+        rodada.mercadoA.consultaFrete = () -> {
+            if (rodada.mercadoA.freteRetornado != null) {
+                throw new AssertionError("Segunda consulta ao frete de A");
+            }
+            return frete;
+        };
+
+        ResultadoRodada resultado = rodada.sistema.fecharRodada();
+
+        verificaOrdem(rodada.operacoes, "A:precos", "A:frete");
+        verificaOrdem(rodada.operacoes, "A:frete", "A:compra");
+        assertEquals("Consultas ao frete de A", 1L, rodada.operacoes.stream().filter("A:frete"::equals).count());
+        verificaCompraComFrete(rodada, resultado, rodada.mercadoA, rodada.mercadoB);
+        Pedido pedido = rodada.repositorio.todosSalvos().get(0);
+        assertEquals("Frete do pedido", 0, frete.compareTo(pedido.getFrete()));
+        assertEquals("Total do pedido", 0, new BigDecimal("5.25").compareTo(pedido.getTotal()));
+    }
+
+    @Test
+    public void reutilizaPrecosCapturadosNaCompraENoRateio() {
+        Map<String, BigDecimal> origem = new HashMap<>(precoDoLote("2.00"));
+        RodadaComFrete rodada = new RodadaComFrete(origem, BigDecimal.ZERO);
+        rodada.mercadoA.consultaFrete = () -> {
+            origem.put("LEI-0001", new BigDecimal("999.00"));
+            return BigDecimal.ZERO;
+        };
+
+        ResultadoRodada resultado = rodada.sistema.fecharRodada();
+
+        assertEquals(precoDoLote("999.00"), origem);
+        verificaOrdem(rodada.operacoes, "A:frete", "A:compra");
+        verificaCompraComFrete(rodada, resultado, rodada.mercadoA, rodada.mercadoB);
+        verificaPrecoOriginalNaCompra(rodada.mercadoA);
+        Pedido pedido = rodada.repositorio.todosSalvos().get(0);
+        assertEquals("Valor das duas unidades", 0,
+                new BigDecimal("4.00").compareTo(pedido.getValoresPorSku().get("LEI-0001")));
+        assertEquals("Total com frete zero", 0, new BigDecimal("4.00").compareTo(pedido.getTotal()));
+    }
+
+    @Test
+    public void interrompeColetaSemComprarQuandoMercadoPosteriorLancaError() {
+        RodadaComFrete rodada = new RodadaComFrete(BigDecimal.ZERO);
+        AssertionError erro = new AssertionError("Erro simulado no frete de B");
+        rodada.mercadoB.consultaFrete = () -> { throw erro; };
+
+        assertSame(erro, assertThrows(AssertionError.class, rodada.sistema::fecharRodada));
+
+        verificaOrdem(rodada.operacoes, "A:frete", "B:frete");
+        verificaOrdem(rodada.operacoes, "B:precos", "B:frete");
+        assertEquals("A completou a cotação", BigDecimal.ZERO, rodada.mercadoA.freteRetornado);
+        assertSame(erro, rodada.mercadoB.falhaLancadaNoFrete);
+        assertEquals("Compras de A", 0, rodada.mercadoA.chamadasCompra);
+        assertEquals("Compras de B", 0, rodada.mercadoB.chamadasCompra);
+        assertTrue("Nenhum pedido persistido", rodada.repositorio.todosSalvos().isEmpty());
+        assertEquals(Map.of("ana", Map.of("LEI-0001", 2)), rodada.sistema.listas);
+    }
+
+    @Test
+    public void desqualificaFreteNegativoMesmoQuandoInferiorAUmCentavo() {
+        verificaRejeicaoDeFrete(new BigDecimal("-0.001"));
+    }
+
+    private static List<LogRecord> registraDesqualificacoes(MercadoComNomeObservavel... rejeitados) {
+        List<MercadoComNomeObservavel> validos = new ArrayList<>();
+        for (MercadoComNomeObservavel rejeitado : rejeitados) {
+            validos.add(new MercadoComNomeObservavel(rejeitado.cotacao.id, "2.00"));
+        }
+        List<LogRecord> controle = capturaRegistrosDaRodada(validos);
+        List<LogRecord> registros = capturaRegistrosDaRodada(List.of(rejeitados));
+        // Subtrai ocorrências comuns às duas rodadas, preservando duplicatas da desqualificação.
+        for (LogRecord esperado : controle) {
+            for (int i = 0; i < registros.size(); i++) {
+                LogRecord atual = registros.get(i);
+                if (atual.getLevel().equals(esperado.getLevel())
+                        && Objects.equals(atual.getLoggerName(), esperado.getLoggerName())
+                        && Objects.equals(atual.getMessage(), esperado.getMessage())) {
+                    registros.remove(i);
+                    break;
+                }
+            }
+        }
+        return registros;
+    }
+
+    private static List<LogRecord> capturaRegistrosDaRodada(List<MercadoComNomeObservavel> concorrentes) {
+        MercadoComNomeObservavel vencedor = new MercadoComNomeObservavel("Saudavel", "1.00");
+        Logger raiz = Logger.getLogger("");
+        CapturaJul captura = new CapturaJul();
+        raiz.addHandler(captura);
+        try {
+            verificaCompraAposConsulta(concorrentes, vencedor);
+            return captura.registros;
+        } finally {
+            raiz.removeHandler(captura);
+            captura.close();
+        }
+    }
+
+    private static void verificaRegistroSeguro(List<LogRecord> registros, String dadoExterno) {
+        assertEquals("Registro JUL da desqualificação", 1, registros.size());
+        LogRecord registro = registros.get(0);
+        SimpleFormatter formatador = new SimpleFormatter();
+        String mensagem = formatador.formatMessage(registro);
+        assertNotNull("Mensagem do registro", mensagem);
+        assertFalse("A mensagem formatada deve ocupar uma linha", Pattern.compile("\\R").matcher(mensagem).find());
+        assertFalse("Dado externo bruto no texto da mensagem", registro.getMessage().contains(dadoExterno));
+        if (registro.getParameters() != null) {
+            for (Object parametro : registro.getParameters()) {
+                assertFalse("Dado externo bruto nos parâmetros", String.valueOf(parametro).contains(dadoExterno));
+            }
+        }
+        String saida = formatador.format(registro);
+        assertFalse("Dado externo bruto na saída JUL, inclusive na causa", saida.contains(dadoExterno));
+        assertFalse("Dado externo ocupa linha própria na saída JUL",
+                saida.lines().anyMatch(linha -> linha.stripLeading().startsWith("MARCADOR-COTACAO")));
+    }
+
+    private static ResultadoRodada verificaCompraAposConsulta(List<MercadoComNomeObservavel> concorrentes,
+                                                              MercadoComNomeObservavel vencedor) {
+        List<Mercado> mercados = new ArrayList<>(concorrentes);
+        mercados.add(vencedor);
+        RepositorioEmMemoria repositorio = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(mercados, repositorio);
+        sistema.receberLista("ana", Map.of("LEI-0001", 2));
+
+        ResultadoRodada resultado = sistema.fecharRodada();
+
+        for (MercadoComNomeObservavel concorrente : concorrentes) {
+            assertTrue("Concorrente consultado", concorrente.chamadasNome > 0);
+            assertEquals("Compras no concorrente", 0, concorrente.cotacao.chamadasCompra);
+        }
+        assertTrue("Vencedor consultado", vencedor.cotacao.operacoes.contains(vencedor.cotacao.id + ":precos"));
+        assertEquals("Compras no vencedor", 1, vencedor.cotacao.chamadasCompra);
+        assertEquals(vencedor.nomeRetornado, resultado.getMercadoVencedor());
+        assertEquals(vencedor.cotacao.protocolo, resultado.getProtocolo());
+        verificaPedidoDaCompra(resultado, repositorio);
+        return resultado;
+    }
+
+    private static void verificaErroNoNome(Error erro) {
+        MercadoComNomeObservavel a = new MercadoComNomeObservavel("A", "2.00");
+        a.consultaNome = () -> { throw erro; };
+        MercadoComNomeObservavel b = new MercadoComNomeObservavel("B", "5.00");
+        RepositorioEmMemoria repositorio = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(a, b), repositorio);
+        sistema.receberLista("ana", Map.of("LEI-0001", 2));
+
+        assertSame(erro, assertThrows(erro.getClass(), sistema::fecharRodada));
+
+        assertEquals("Consultas ao nome de A", 1, a.chamadasNome);
+        assertSame(erro, a.falhaNoNome);
+        assertEquals("Compras de A", 0, a.cotacao.chamadasCompra);
+        assertEquals("Compras de B", 0, b.cotacao.chamadasCompra);
+        assertTrue("Nenhum pedido persistido", repositorio.todosSalvos().isEmpty());
+        assertEquals(Map.of("ana", Map.of("LEI-0001", 2)), sistema.listas);
+    }
+
+    private static final class CapturaJul extends Handler {
+        private final List<LogRecord> registros = new ArrayList<>();
+
+        private CapturaJul() {
+            setLevel(Level.ALL);
+        }
+
+        @Override
+        public void publish(LogRecord registro) {
+            if (isLoggable(registro)) {
+                registros.add(registro);
+            }
+        }
+
+        @Override
+        public void flush() {
+        }
+
+        @Override
+        public void close() {
+        }
+    }
+
+    private static final class MercadoComNomeObservavel implements Mercado {
+        private final MercadoComFreteConfiguravel cotacao;
+        private Supplier<String> consultaNome;
+        private int chamadasNome;
+        private String nomeRetornado;
+        private Throwable falhaNoNome;
+
+        private MercadoComNomeObservavel(String id, String preco) {
+            cotacao = new MercadoComFreteConfiguravel(id, precoDoLote(preco), BigDecimal.ZERO, new ArrayList<>());
+            consultaNome = cotacao::nome;
+        }
+
+        private String nomeSomenteNaPrimeiraConsulta(String nome) {
+            if (chamadasNome > 1) {
+                throw new AssertionError("Segunda consulta ao nome de " + cotacao.id);
+            }
+            return nome;
+        }
+
+        @Override
+        public String nome() {
+            chamadasNome++;
+            try {
+                nomeRetornado = consultaNome.get();
+                return nomeRetornado;
+            } catch (RuntimeException | Error falha) {
+                falhaNoNome = falha;
+                throw falha;
+            }
+        }
+
+        @Override
+        public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> lote) {
+            return cotacao.cotarPrecosUnitarios(lote);
+        }
+
+        @Override
+        public BigDecimal frete(Map<String, Integer> lote) throws MercadoIndisponivelException {
+            return cotacao.frete(lote);
+        }
+
+        @Override
+        public String comprar(Map<String, Integer> lote, Map<String, BigDecimal> precos) {
+            return cotacao.comprar(lote, precos);
+        }
+    }
 
     @Test
     public void continuaComMercadoSaudavelQuandoMercadoMaisBaratoFalhaNaCotacao() {

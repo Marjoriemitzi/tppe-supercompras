@@ -393,4 +393,51 @@ public class EncerramentoRodadaTest {
         assertSame(erro2, ex.getSuppressed()[0]);
         assertSame(erro3, ex.getSuppressed()[1]);
     }
+
+    @Test
+    public void deveEntregarPedidosAoRepositorioEmOrdemCrescenteDeComprador() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Ordem")
+                .comPreco("LEI-0001", "5.00")
+                .comFrete("3.00")
+                .comProtocolo("PROT-ORD");
+        RepositorioEmMemoria repo = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repo);
+
+        sistema.receberLista("carlos", Map.of("LEI-0001", 3));
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+        sistema.receberLista("bia", Map.of("LEI-0001", 2));
+
+        ResultadoRodada resultado = sistema.fecharRodada();
+
+        List<String> ordemResultado = resultado.getPedidos().stream().map(Pedido::getCompradorId).toList();
+        List<String> ordemPersistencia = repo.todosSalvos().stream().map(Pedido::getCompradorId).toList();
+        assertEquals(List.of("ana", "bia", "carlos"), ordemResultado);
+        assertEquals(List.of("ana", "bia", "carlos"), ordemPersistencia);
+    }
+
+    @Test
+    public void deveDefinirCausaESuppressedSeguindoOrdemCrescenteDeComprador() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Ordem Falha")
+                .comPreco("LEI-0001", "5.00")
+                .comFrete("0.00")
+                .comProtocolo("PROT-ORD-ERR");
+        RuntimeException falhaAna = new PersistenciaException("falha ana", new RuntimeException("1"));
+        RuntimeException falhaCarlos = new PersistenciaException("falha carlos", new RuntimeException("2"));
+        RepositorioEmMemoria repo = new RepositorioEmMemoria()
+                .falharAoSalvar("ana", falhaAna)
+                .falharAoSalvar("carlos", falhaCarlos);
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repo);
+
+        sistema.receberLista("carlos", Map.of("LEI-0001", 1));
+        sistema.receberLista("bia", Map.of("LEI-0001", 1));
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+
+        PersistenciaException ex = assertThrows(PersistenciaException.class, sistema::fecharRodada);
+
+        assertEquals(1, repo.todosSalvos().size());
+        assertEquals("bia", repo.todosSalvos().get(0).getCompradorId());
+        assertSame(falhaAna, ex.getCause());
+        assertEquals(1, ex.getSuppressed().length);
+        assertSame(falhaCarlos, ex.getSuppressed()[0]);
+    }
 }

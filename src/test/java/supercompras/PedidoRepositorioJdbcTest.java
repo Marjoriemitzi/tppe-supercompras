@@ -255,6 +255,57 @@ public class PedidoRepositorioJdbcTest {
         }
     }
 
+    @Test
+    public void devePreservarCaracteresHostisEspeciaisEQuebrasDeLinhaLiteralmente() throws Exception {
+        try (Connection c = abrirConexaoEmMemoria()) {
+            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(c);
+            String nomeHostil = "O'Reilly & Co. /* comentario */ \\ \"aspas\"\nsegunda-linha\t' OR 1=1 --";
+            String protocoloHostil = "PROT-'\"\\;\r\n--DROP";
+            Pedido pedido = criarPedido("PROT-ESP-ana", "ana", nomeHostil, protocoloHostil);
+
+            repo.salvar(pedido);
+
+            List<Pedido> encontrados = repo.buscarPorComprador("ana");
+            assertEquals(1, encontrados.size());
+            assertEquals(nomeHostil, encontrados.get(0).getMercado());
+            assertEquals(protocoloHostil, encontrados.get(0).getProtocolo());
+        }
+    }
+
+    @Test
+    public void deveLancarPersistenciaExceptionAoTentarSalvarChaveDuplicadaSemCorromperRegistroOriginal() throws Exception {
+        try (Connection c = abrirConexaoEmMemoria()) {
+            PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(c);
+            repo.salvar(criarPedido("PROT-DUP-ana", "ana", "Mercado Original", "PROT-DUP"));
+
+            Pedido duplicado = criarPedido("PROT-DUP-ana", "ana", "Mercado Invasor", "PROT-DUP");
+            PersistenciaException ex = assertThrows(PersistenciaException.class, () -> repo.salvar(duplicado));
+
+            assertNotNull(ex.getCause());
+            assertTrue(c.getAutoCommit());
+            assertFalse(c.isClosed());
+
+            List<Pedido> encontrados = repo.buscarPorComprador("ana");
+            assertEquals(1, encontrados.size());
+            assertEquals("Mercado Original", encontrados.get(0).getMercado());
+        }
+    }
+
+    @Test
+    public void deveRejeitarPedidoNuloEPermitirReinstanciamentoIdempotenteNaMesmaConexao() throws Exception {
+        try (Connection c = abrirConexaoEmMemoria()) {
+            PedidoRepositorioJdbc repo1 = new PedidoRepositorioJdbc(c);
+            assertThrows(IllegalArgumentException.class, () -> repo1.salvar(null));
+
+            repo1.salvar(criarPedido("PROT-IDEM-ana", "ana", "Mercado A", "PROT-IDEM"));
+
+            PedidoRepositorioJdbc repo2 = new PedidoRepositorioJdbc(c);
+            List<Pedido> encontrados = repo2.buscarPorComprador("ana");
+            assertEquals(1, encontrados.size());
+            assertEquals("PROT-IDEM-ana", encontrados.get(0).getId());
+        }
+    }
+
     private Connection criarConexaoMonitorada(Connection real, AtomicInteger conexoesFechadas,
                                               AtomicInteger recursosAbertos, AtomicInteger recursosFechados) {
         return (Connection) Proxy.newProxyInstance(

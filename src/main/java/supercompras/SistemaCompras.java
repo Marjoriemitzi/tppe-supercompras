@@ -91,7 +91,6 @@ public class SistemaCompras {
         assert protocolo != null && !protocolo.isBlank() : "Protocolo confirmado obrigatorio";
         assert !listasDaRodada.isEmpty() : "Rodada deve conter ao menos um comprador";
 
-        Map<String, Integer> lote = LoteCompras.consolidar(listasDaRodada);
         FracionamentoCompras.Resultado fracionamento = FracionamentoCompras.fracionar(
                 lote, cotacao.precos(), cotacao.frete(), listasDaRodada,
                 cotacao.nomeMercado(), protocolo);

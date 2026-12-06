@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.logging.Logger;
+import java.math.RoundingMode;
 
 /** Fachada para orquestracao das rodadas de compras coletivas
  */
@@ -94,15 +95,31 @@ public class SistemaCompras {
         resultado.mercadoVencedor = cotacao.nomeMercado();
         resultado.protocolo = protocolo;
         double freteUnitario = cotacao.frete().doubleValue() / listasDaRodada.size();
-        double totalLote = 0;
 
         for (Map.Entry<String, Map<String, Integer>> entrada : listasDaRodada.entrySet()) {
             Pedido pedido = criarPedido(cotacao, protocolo, entrada.getKey(), entrada.getValue(), freteUnitario);
-            totalLote += pedido.getSubtotal().doubleValue() + freteUnitario;
             resultado.pedidos.add(pedido);
         }
-        resultado.totalLote = BigDecimal.valueOf(Math.round(totalLote * 100) / 100.0);
+        resultado.totalLote = totalDoMercado(cotacao, listasDaRodada);
         return resultado;
+    }
+
+    private static BigDecimal totalDoMercado(CotacaoSelecionada cotacao,
+                                             Map<String, Map<String, Integer>> listas) {
+        Map<String, Integer> lote = new HashMap<>();
+        for (Map<String, Integer> itens : listas.values()) {
+            for (Map.Entry<String, Integer> item : itens.entrySet()) {
+                lote.merge(item.getKey(), item.getValue(), Integer::sum);
+            }
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        for (Map.Entry<String, Integer> item : lote.entrySet()) {
+            BigDecimal linha = cotacao.precos().get(item.getKey())
+                    .multiply(BigDecimal.valueOf(item.getValue()))
+                    .setScale(2, RoundingMode.HALF_EVEN);
+            total = total.add(linha);
+        }
+        return total.add(cotacao.frete().setScale(2, RoundingMode.HALF_EVEN));
     }
 
     private Pedido criarPedido(CotacaoSelecionada cotacao, String protocolo, String comprador,

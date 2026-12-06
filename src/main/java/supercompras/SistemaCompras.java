@@ -106,16 +106,16 @@ public class SistemaCompras {
     }
 
     private static BigDecimal totalDoMercado(Map<String, BigDecimal> precos, BigDecimal frete,
-                                            Map<String, Integer> lote) {
+                                             Map<String, Integer> lote) {
         BigDecimal total = BigDecimal.ZERO;
         for (Map.Entry<String, Integer> item : lote.entrySet()) {
             BigDecimal linha = precos.get(item.getKey())
-                .multiply(BigDecimal.valueOf(item.getValue()))
-                .setScale(2, RoundingMode.HALF_EVEN);
+                    .multiply(BigDecimal.valueOf(item.getValue()))
+                    .setScale(2, RoundingMode.HALF_EVEN);
             total = total.add(linha);
-}
+        }
         return total.add(frete.setScale(2, RoundingMode.HALF_EVEN));
-}
+    }
 
     private Pedido criarPedido(CotacaoSelecionada cotacao, String protocolo, String comprador,
                                Map<String, Integer> itens, double freteUnitario) {

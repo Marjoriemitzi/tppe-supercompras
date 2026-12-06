@@ -1,0 +1,58 @@
+package supercompras;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.Test;
+
+public class FracionamentoMaiorRestoRN07Test {
+
+    @Test
+    public void deveEntregarUmCentavoAoCompradorDeMenorIdNoEmpateDeResto() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Maior Resto")
+                .comPreco("LEI-0001", "0.005")
+                .comFrete("0")
+                .comProtocolo("PROT-R07");
+        RepositorioEmMemoria repositorio = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repositorio);
+
+        sistema.receberLista("bia", Map.of("LEI-0001", 1));
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+
+        ResultadoRodada resultado = sistema.fecharRodada();
+        List<Pedido> pedidos = resultado.getPedidos();
+
+        assertEquals(List.of("ana", "bia"), pedidos.stream()
+                .map(Pedido::getCompradorId)
+                .toList());
+
+        Pedido ana = pedidos.get(0);
+        Pedido bia = pedidos.get(1);
+
+        assertEquals(0, new BigDecimal("0.01").compareTo(ana.getValoresPorSku().get("LEI-0001")));
+        assertEquals(0, BigDecimal.ZERO.setScale(2).compareTo(bia.getValoresPorSku().get("LEI-0001")));
+        assertEquals(0, new BigDecimal("0.01").compareTo(ana.getSubtotal()));
+        assertEquals(0, BigDecimal.ZERO.setScale(2).compareTo(bia.getSubtotal()));
+
+        BigDecimal somaValores = ana.getValoresPorSku().get("LEI-0001")
+                .add(bia.getValoresPorSku().get("LEI-0001"));
+        assertEquals(0, new BigDecimal("0.01").compareTo(somaValores));
+
+        BigDecimal somaTotais = ana.getTotal().add(bia.getTotal());
+        assertEquals(0, new BigDecimal("0.01").compareTo(somaTotais));
+        assertEquals(0, new BigDecimal("0.01").compareTo(resultado.getTotalLote()));
+
+        assertEquals(2, ana.getValoresPorSku().get("LEI-0001").scale());
+        assertEquals(2, bia.getValoresPorSku().get("LEI-0001").scale());
+        assertEquals(2, ana.getSubtotal().scale());
+        assertEquals(2, bia.getFrete().scale());
+        assertEquals(2, resultado.getTotalLote().scale());
+
+        assertTrue(BigDecimal.ZERO.setScale(2).compareTo(ana.getFrete()) == 0);
+        assertTrue(BigDecimal.ZERO.setScale(2).compareTo(bia.getFrete()) == 0);
+    }
+}

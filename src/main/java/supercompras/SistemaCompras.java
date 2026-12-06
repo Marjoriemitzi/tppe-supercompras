@@ -50,7 +50,7 @@ public class SistemaCompras {
             throw new IllegalStateException("Nao ha listas pendentes para fechar a rodada");
         }
         Map<String, Integer> lote = LoteCompras.consolidar(listas);
-        List<CotacaoValida> cotacoes = ordenarPorMenorTotal(lote, coletarCotacoes(lote));
+        List<CotacaoValida> cotacoes = ordenarPorTotalcomNome(lote, coletarCotacoes(lote));
         ServicoCompra.CompraRealizada compra = servicoCompra.comprar(lote, comoCandidatos(cotacoes));
         CotacaoSelecionada cotacao = cotacaoDaCompra(compra, cotacoes);
         String protocolo = compra.protocolo();
@@ -186,20 +186,19 @@ public class SistemaCompras {
         }
     }
 
-    private static List<CotacaoValida> ordenarPorMenorTotal(Map<String, Integer> lote,
+    private static List<CotacaoValida> ordenarPorTotalcomNome(Map<String, Integer> lote,
                                                             List<CotacaoValida> cotacoes) {
         List<CotacaoValida> ordenadas = new ArrayList<>(cotacoes);
-            ordenadas.sort(Comparator
-                .comparing((CotacaoValida cotacao) ->
-                        totalDoMercado(cotacao.precos(), cotacao.frete(), lote))
-                .thenComparing(CotacaoValida::nome));
+        ordenadas.sort(Comparator
+            .comparing((CotacaoValida cotacao) ->
+                    totalDoMercado(cotacao.precos(), cotacao.frete(), lote))
+            .thenComparing(CotacaoValida::nome));
         return ordenadas;
     }
 
     private static void registrarDesqualificacao() {
         LOGGER.warning("Cotacao desqualificada");
     }
-
     private record CotacaoValida(Mercado mercado, String nome, Map<String, BigDecimal> precos, BigDecimal frete) {
     }
 }

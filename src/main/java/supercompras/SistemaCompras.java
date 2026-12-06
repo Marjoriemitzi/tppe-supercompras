@@ -186,7 +186,7 @@ public class SistemaCompras {
         for (Map.Entry<String, BigDecimal> item : cotacao.precos().entrySet()) {
             subtotal += item.getValue().doubleValue() * lote.get(item.getKey());
         }
-        return subtotal;
+        return subtotal + cotacao.frete().doubleValue();
     }
 
     private static void registrarDesqualificacao() {

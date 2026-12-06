@@ -87,6 +87,28 @@ public class ValoresFormatoResultadoRN09Test {
         assertEquals(0, somaPedidos.compareTo(resultado.getTotalLote()));
     }
 
+    @Test
+    public void deveNormalizarEscalaDosValoresNoPedidoRN09() {
+        Pedido pedido = new Pedido();
+        pedido.setSubtotal(new BigDecimal("12.345"));
+        pedido.setFrete(new BigDecimal("1"));
+        pedido.setTotal(new BigDecimal("13.345"));
+
+        java.util.Map<String, BigDecimal> valores = new java.util.HashMap<>();
+        valores.put("LEI-0001", new BigDecimal("12.345"));
+        pedido.setValoresPorSku(valores);
+
+        assertEquals(2, pedido.getSubtotal().scale());
+        assertEquals(2, pedido.getFrete().scale());
+        assertEquals(2, pedido.getTotal().scale());
+        assertEquals(2, pedido.getValoresPorSku().get("LEI-0001").scale());
+
+        assertEquals(0, new BigDecimal("12.34").compareTo(pedido.getSubtotal()));
+        assertEquals(0, new BigDecimal("1.00").compareTo(pedido.getFrete()));
+        assertEquals(0, new BigDecimal("13.34").compareTo(pedido.getTotal()));
+        assertEquals(0, new BigDecimal("12.34").compareTo(pedido.getValoresPorSku().get("LEI-0001")));
+    }
+
     private static final class MercadoFundo implements Mercado {
         @Override
         public String nome() {

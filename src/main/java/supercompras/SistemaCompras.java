@@ -56,7 +56,7 @@ public class SistemaCompras {
         String protocolo = compra.protocolo();
         Map<String, Map<String, Integer>> listasDaRodada = consumirListasPendentes();
 
-        ResultadoRodada resultado = montarResultado(cotacao, protocolo, listasDaRodada);
+        ResultadoRodada resultado = montarResultado(cotacao, protocolo, listasDaRodada, lote);
         PersistenciaRodada.salvarTodos(repo, resultado.getPedidos(), protocolo, cotacao.nomeMercado());
         return resultado;
     }
@@ -87,7 +87,8 @@ public class SistemaCompras {
     }
 
     private ResultadoRodada montarResultado(CotacaoSelecionada cotacao, String protocolo,
-                                            Map<String, Map<String, Integer>> listasDaRodada) {
+        Map<String, Map<String, Integer>> listasDaRodada,
+        Map<String, Integer> lote) {
         assert protocolo != null && !protocolo.isBlank() : "Protocolo confirmado obrigatorio";
         assert !listasDaRodada.isEmpty() : "Rodada deve conter ao menos um comprador";
 
@@ -100,18 +101,11 @@ public class SistemaCompras {
             Pedido pedido = criarPedido(cotacao, protocolo, entrada.getKey(), entrada.getValue(), freteUnitario);
             resultado.pedidos.add(pedido);
         }
-        resultado.totalLote = totalDoMercado(cotacao, listasDaRodada);
+        resultado.totalLote = totalDoMercado(cotacao, lote);
         return resultado;
     }
 
-    private static BigDecimal totalDoMercado(CotacaoSelecionada cotacao,
-                                             Map<String, Map<String, Integer>> listas) {
-        Map<String, Integer> lote = new HashMap<>();
-        for (Map<String, Integer> itens : listas.values()) {
-            for (Map.Entry<String, Integer> item : itens.entrySet()) {
-                lote.merge(item.getKey(), item.getValue(), Integer::sum);
-            }
-        }
+    private static BigDecimal totalDoMercado(CotacaoSelecionada cotacao, Map<String, Integer> lote) {
         BigDecimal total = BigDecimal.ZERO;
         for (Map.Entry<String, Integer> item : lote.entrySet()) {
             BigDecimal linha = cotacao.precos().get(item.getKey())

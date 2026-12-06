@@ -35,7 +35,7 @@ public class SistemaComprasRn05Test {
         assertEquals("caro-itens", resultado.getMercadoVencedor());
         assertEquals("PROT-CARO", resultado.getProtocolo());
     }
-    
+
     @Test
     public void arredondaPrecoComHalfEvenNaSegundaCasaDecimal() {
         MercadoFalso mercado = new MercadoFalso("mercado-unico")
@@ -53,4 +53,30 @@ public class SistemaComprasRn05Test {
         assertEquals(2, resultado.getTotalLote().scale());
         assertEquals(0, new BigDecimal("0.12").compareTo(resultado.getTotalLote()));
     }
+    
+    @Test
+    public void escolhePeloTotalArredondadoLinhaALinhaENaoPelaSomaEmDouble() {
+        MercadoFalso somaMenorEmDouble = new MercadoFalso("soma-menor")
+                .comPreco("LEI-0001", "0.126")
+                .comPreco("ARR-0002", "0.120")
+                .comFrete("0.00")
+                .comProtocolo("PROT-MENOR");
+        MercadoFalso totalMenorArredondado = new MercadoFalso("total-menor")
+                .comPreco("LEI-0001", "0.125")
+                .comPreco("ARR-0002", "0.125")
+                .comFrete("0.00")
+                .comProtocolo("PROT-MENOR-ARREDONDADO");
+    
+        SistemaCompras sistema = new SistemaCompras(
+                List.of(somaMenorEmDouble, totalMenorArredondado),
+                new RepositorioEmMemoria());
+        sistema.receberLista("ana", Map.of("LEI-0001", 1, "ARR-0002", 1));
+    
+        ResultadoRodada resultado = sistema.fecharRodada();
+    
+        assertEquals("total-menor", resultado.getMercadoVencedor());
+        assertEquals("PROT-MENOR-ARREDONDADO", resultado.getProtocolo());
+        assertEquals(0, new BigDecimal("0.24").compareTo(resultado.getTotalLote()));
+    }
+    
 }

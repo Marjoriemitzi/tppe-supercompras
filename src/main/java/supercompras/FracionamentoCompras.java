@@ -1,6 +1,7 @@
 package supercompras;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -120,8 +121,11 @@ final class FracionamentoCompras {
                 parte = 0L;
                 resto = 0L;
             } else {
-                parte = total * peso / somaPesos;
-                resto = total * peso % somaPesos;
+                BigInteger[] divisao = BigInteger.valueOf(total)
+                        .multiply(BigInteger.valueOf(peso))
+                        .divideAndRemainder(BigInteger.valueOf(somaPesos));
+                parte = divisao[0].longValueExact();
+                resto = divisao[1].longValueExact();
             }
             partes.put(entrada.getKey(), parte);
             restos.put(entrada.getKey(), resto);

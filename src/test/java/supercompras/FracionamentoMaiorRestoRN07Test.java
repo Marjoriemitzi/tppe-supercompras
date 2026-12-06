@@ -165,4 +165,31 @@ public class FracionamentoMaiorRestoRN07Test {
         assertEquals(2, ana.getFrete().scale());
         assertEquals(2, resultado.getTotalLote().scale());
     }
+
+    @Test
+    public void deveAtenderMenorCompradorNoEmpateDoFrete() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Empate Frete")
+                .comPreco("LEI-0001", "1.00")
+                .comFrete("0.01")
+                .comProtocolo("PROT-R07-FRETE-EMPATE");
+        RepositorioEmMemoria repositorio = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repositorio);
+
+        sistema.receberLista("carla", Map.of("LEI-0001", 1));
+        sistema.receberLista("bia", Map.of("LEI-0001", 1));
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+
+        ResultadoRodada resultado = sistema.fecharRodada();
+        Pedido ana = resultado.getPedidos().get(0);
+        Pedido bia = resultado.getPedidos().get(1);
+        Pedido carla = resultado.getPedidos().get(2);
+
+        assertEquals(0, new BigDecimal("0.01").compareTo(ana.getFrete()));
+        assertEquals(0, BigDecimal.ZERO.setScale(2).compareTo(bia.getFrete()));
+        assertEquals(0, BigDecimal.ZERO.setScale(2).compareTo(carla.getFrete()));
+
+        BigDecimal somaFretes = ana.getFrete().add(bia.getFrete()).add(carla.getFrete());
+        assertEquals(0, new BigDecimal("0.01").compareTo(somaFretes));
+        assertEquals(0, new BigDecimal("3.01").compareTo(resultado.getTotalLote()));
+    }
 }

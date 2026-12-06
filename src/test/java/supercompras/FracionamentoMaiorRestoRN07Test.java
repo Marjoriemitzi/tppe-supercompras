@@ -79,4 +79,27 @@ public class FracionamentoMaiorRestoRN07Test {
         assertEquals(0, new BigDecimal("1.00").compareTo(somaFretes));
         assertEquals(0, new BigDecimal("4000000001.00").compareTo(resultado.getTotalLote()));
     }
+
+    @Test
+    public void deveRepartirLinhaGrandeSemEstouroAritmetico() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Linha Grande")
+                .comPreco("LEI-0001", "10000000000000000.00")
+                .comFrete("1.00")
+                .comProtocolo("PROT-R07-GRANDE");
+        RepositorioEmMemoria repositorio = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repositorio);
+
+        sistema.receberLista("bia", Map.of("LEI-0001", 3));
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+
+        ResultadoRodada resultado = sistema.fecharRodada();
+        Pedido ana = resultado.getPedidos().get(0);
+        Pedido bia = resultado.getPedidos().get(1);
+
+        assertEquals(0, new BigDecimal("10000000000000000.00").compareTo(ana.getSubtotal()));
+        assertEquals(0, new BigDecimal("30000000000000000.00").compareTo(bia.getSubtotal()));
+        assertEquals(0, new BigDecimal("0.25").compareTo(ana.getFrete()));
+        assertEquals(0, new BigDecimal("0.75").compareTo(bia.getFrete()));
+        assertEquals(0, new BigDecimal("40000000000000001.00").compareTo(resultado.getTotalLote()));
+    }
 }

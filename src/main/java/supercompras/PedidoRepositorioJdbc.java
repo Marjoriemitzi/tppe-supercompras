@@ -217,6 +217,7 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
         pedido.setFrete(normalizarEscala(rs.getBigDecimal("frete")));
         pedido.setTotal(normalizarEscala(rs.getBigDecimal("total")));
         carregarItens(pedido, pedidoId, psItens);
+        pedido.congelar();
         return pedido;
     }
 

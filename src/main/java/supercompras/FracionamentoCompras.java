@@ -105,6 +105,7 @@ final class FracionamentoCompras {
             pedido.setSubtotal(deCentavos(subtotal));
             pedido.setFrete(deCentavos(freteComprador));
             pedido.setTotal(deCentavos(subtotal.add(freteComprador)));
+            pedido.congelar();
             pedidos.add(pedido);
         }
         return Collections.unmodifiableList(pedidos);

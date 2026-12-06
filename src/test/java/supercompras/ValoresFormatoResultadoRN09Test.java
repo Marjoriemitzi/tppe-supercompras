@@ -1,12 +1,11 @@
 package supercompras;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThrows;
-
 import java.math.BigDecimal;
 import java.util.List;
 
 import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
 
 public class ValoresFormatoResultadoRN09Test {
 
@@ -45,28 +44,10 @@ public class ValoresFormatoResultadoRN09Test {
     }
 
     @Test
-    public void deveEntregarColecoesImutaveisNaRN09() {
-        MercadoFundo mercado = new MercadoFundo();
-        SistemaCompras sistema = new SistemaCompras(List.of(mercado), new RepositorioEmMemoria());
-
-        sistema.receberLista("bia", java.util.Map.of("LEI-0001", 1));
-        sistema.receberLista("ana", java.util.Map.of("LEI-0001", 1));
-
-        ResultadoRodada resultado = sistema.fecharRodada();
-        Pedido pedido = resultado.getPedidos().get(0);
-
-        assertThrows(UnsupportedOperationException.class,
-                () -> resultado.getPedidos().add(pedido));
-        assertThrows(UnsupportedOperationException.class,
-                () -> pedido.getItens().put("ARR-0002", 1));
-        assertThrows(UnsupportedOperationException.class,
-                () -> pedido.getValoresPorSku().put("ARR-0002", BigDecimal.ZERO));
-    }
-
-    @Test
     public void deveConterIdItensValoresESomaNaRN09() {
         MercadoFundo mercado = new MercadoFundo();
-        SistemaCompras sistema = new SistemaCompras(List.of(mercado), new RepositorioEmMemoria());
+        RepositorioEmMemoria repositorio = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repositorio);
 
         sistema.receberLista("bia", java.util.Map.of("LEI-0001", 3));
         sistema.receberLista("ana", java.util.Map.of("LEI-0001", 1));

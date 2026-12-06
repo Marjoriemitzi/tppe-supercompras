@@ -55,4 +55,28 @@ public class FracionamentoMaiorRestoRN07Test {
         assertTrue(BigDecimal.ZERO.setScale(2).compareTo(ana.getFrete()) == 0);
         assertTrue(BigDecimal.ZERO.setScale(2).compareTo(bia.getFrete()) == 0);
     }
+
+    @Test
+    public void deveRepartirFreteComPesosDeSubtotalAcimaDeInt() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Pesos Longos")
+                .comPreco("LEI-0001", "1000000000.00")
+                .comFrete("1.00")
+                .comProtocolo("PROT-R07-LONGOS");
+        RepositorioEmMemoria repositorio = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repositorio);
+
+        sistema.receberLista("bia", Map.of("LEI-0001", 3));
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+
+        ResultadoRodada resultado = sistema.fecharRodada();
+        Pedido ana = resultado.getPedidos().get(0);
+        Pedido bia = resultado.getPedidos().get(1);
+
+        assertEquals(0, new BigDecimal("0.25").compareTo(ana.getFrete()));
+        assertEquals(0, new BigDecimal("0.75").compareTo(bia.getFrete()));
+
+        BigDecimal somaFretes = ana.getFrete().add(bia.getFrete());
+        assertEquals(0, new BigDecimal("1.00").compareTo(somaFretes));
+        assertEquals(0, new BigDecimal("4000000001.00").compareTo(resultado.getTotalLote()));
+    }
 }

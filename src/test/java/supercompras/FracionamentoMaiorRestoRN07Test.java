@@ -127,4 +127,42 @@ public class FracionamentoMaiorRestoRN07Test {
         assertEquals(2, bia.getSubtotal().scale());
         assertEquals(2, resultado.getTotalLote().scale());
     }
+
+    @Test
+    public void deveSomarCorretamenteOsValoresDeVariosSkus() {
+        MercadoFalso mercado = new MercadoFalso("Mercado Varios SKUs")
+                .comPreco("LEI-0001", "0.015")
+                .comPreco("ARR-0002", "1.005")
+                .comFrete("0.03")
+                .comProtocolo("PROT-R07-MULTI");
+        RepositorioEmMemoria repositorio = new RepositorioEmMemoria();
+        SistemaCompras sistema = new SistemaCompras(List.of(mercado), repositorio);
+
+        sistema.receberLista("bia", Map.of("LEI-0001", 3, "ARR-0002", 1));
+        sistema.receberLista("ana", Map.of("LEI-0001", 1, "ARR-0002", 1));
+
+        ResultadoRodada resultado = sistema.fecharRodada();
+        Pedido ana = resultado.getPedidos().get(0);
+        Pedido bia = resultado.getPedidos().get(1);
+
+        BigDecimal somaValoresAna = ana.getValoresPorSku().values().stream()
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal somaValoresBia = bia.getValoresPorSku().values().stream()
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        assertEquals(0, ana.getSubtotal().compareTo(somaValoresAna));
+        assertEquals(0, bia.getSubtotal().compareTo(somaValoresBia));
+
+        BigDecimal somaSubtotais = ana.getSubtotal().add(bia.getSubtotal());
+        BigDecimal somaFretes = ana.getFrete().add(bia.getFrete());
+        BigDecimal somaTotais = ana.getTotal().add(bia.getTotal());
+
+        assertEquals(0, somaSubtotais.compareTo(resultado.getTotalLote().subtract(somaFretes)));
+        assertEquals(0, somaTotais.compareTo(resultado.getTotalLote()));
+
+        assertEquals(2, ana.getSubtotal().scale());
+        assertEquals(2, bia.getSubtotal().scale());
+        assertEquals(2, ana.getFrete().scale());
+        assertEquals(2, resultado.getTotalLote().scale());
+    }
 }

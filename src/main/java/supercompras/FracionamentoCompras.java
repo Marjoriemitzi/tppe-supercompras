@@ -57,11 +57,11 @@ final class FracionamentoCompras {
         }
 
         long freteCentavos = emCentavos(arredondar(frete));
-        Map<String, Integer> pesosFrete = new TreeMap<>();
+        Map<String, Long> pesosFrete = new TreeMap<>();
         long somaSubtotais = 0L;
         for (String comprador : compradores) {
             long peso = subtotalCentavos.get(comprador);
-            pesosFrete.put(comprador, (int) peso);
+            pesosFrete.put(comprador, peso);
             somaSubtotais += peso;
         }
         Map<String, Long> parcelasFrete = repartir(freteCentavos, pesosFrete, somaSubtotais);
@@ -107,13 +107,13 @@ final class FracionamentoCompras {
         return Collections.unmodifiableList(pedidos);
     }
 
-    private static Map<String, Long> repartir(long total, Map<String, Integer> pesos, long somaPesos) {
+    private static Map<String, Long> repartir(long total, Map<String, ? extends Number> pesos, long somaPesos) {
         Map<String, Long> partes = new TreeMap<>();
         Map<String, Long> restos = new TreeMap<>();
         long somaPartesInteiras = 0L;
 
-        for (Map.Entry<String, Integer> entrada : pesos.entrySet()) {
-            long peso = entrada.getValue();
+        for (Map.Entry<String, ? extends Number> entrada : pesos.entrySet()) {
+            long peso = entrada.getValue().longValue();
             long parte;
             long resto;
             if (somaPesos == 0L) {

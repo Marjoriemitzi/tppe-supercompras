@@ -101,20 +101,21 @@ public class SistemaCompras {
             Pedido pedido = criarPedido(cotacao, protocolo, entrada.getKey(), entrada.getValue(), freteUnitario);
             resultado.pedidos.add(pedido);
         }
-        resultado.totalLote = totalDoMercado(cotacao, lote);
+        resultado.totalLote = totalDoMercado(cotacao.precos(), cotacao.frete(), lote);
         return resultado;
     }
 
-    private static BigDecimal totalDoMercado(CotacaoSelecionada cotacao, Map<String, Integer> lote) {
+    private static BigDecimal totalDoMercado(Map<String, BigDecimal> precos, BigDecimal frete,
+                                            Map<String, Integer> lote) {
         BigDecimal total = BigDecimal.ZERO;
         for (Map.Entry<String, Integer> item : lote.entrySet()) {
-            BigDecimal linha = cotacao.precos().get(item.getKey())
-                    .multiply(BigDecimal.valueOf(item.getValue()))
-                    .setScale(2, RoundingMode.HALF_EVEN);
+            BigDecimal linha = precos.get(item.getKey())
+                .multiply(BigDecimal.valueOf(item.getValue()))
+                .setScale(2, RoundingMode.HALF_EVEN);
             total = total.add(linha);
-        }
-        return total.add(cotacao.frete().setScale(2, RoundingMode.HALF_EVEN));
-    }
+}
+        return total.add(frete.setScale(2, RoundingMode.HALF_EVEN));
+}
 
     private Pedido criarPedido(CotacaoSelecionada cotacao, String protocolo, String comprador,
                                Map<String, Integer> itens, double freteUnitario) {
@@ -188,19 +189,9 @@ public class SistemaCompras {
     private static List<CotacaoValida> ordenarPorMenorTotal(Map<String, Integer> lote,
                                                             List<CotacaoValida> cotacoes) {
         List<CotacaoValida> ordenadas = new ArrayList<>(cotacoes);
-        ordenadas.sort(Comparator.comparing(cotacao -> total(lote, cotacao)));
+        ordenadas.sort(Comparator.comparing(cotacao ->
+            totalDoMercado(cotacao.precos(), cotacao.frete(), lote)));
         return ordenadas;
-    }
-
-    private static BigDecimal total(Map<String, Integer> lote, CotacaoValida cotacao) {
-        BigDecimal total = BigDecimal.ZERO;
-        for (Map.Entry<String, Integer> item : lote.entrySet()) {
-            BigDecimal linha = cotacao.precos().get(item.getKey())
-                    .multiply(BigDecimal.valueOf(item.getValue()))
-                    .setScale(2, RoundingMode.HALF_EVEN);
-            total = total.add(linha);
-        }
-        return total.add(cotacao.frete().setScale(2, RoundingMode.HALF_EVEN));
     }
 
     private static void registrarDesqualificacao() {

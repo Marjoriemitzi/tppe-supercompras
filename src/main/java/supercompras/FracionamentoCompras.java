@@ -121,9 +121,7 @@ final class FracionamentoCompras {
                 parte = 0L;
                 resto = 0L;
             } else {
-                BigInteger[] divisao = BigInteger.valueOf(total)
-                        .multiply(BigInteger.valueOf(peso))
-                        .divideAndRemainder(BigInteger.valueOf(somaPesos));
+                BigInteger[] divisao = calcularDivisaoComResto(total, peso, somaPesos);
                 parte = divisao[0].longValueExact();
                 resto = divisao[1].longValueExact();
             }
@@ -159,6 +157,12 @@ final class FracionamentoCompras {
 
     private static BigDecimal deCentavos(long valor) {
         return BigDecimal.valueOf(valor).movePointLeft(2).setScale(2, ARREDONDAMENTO);
+    }
+
+    private static BigInteger[] calcularDivisaoComResto(long total, long peso, long somaPesos) {
+        return BigInteger.valueOf(total)
+                .multiply(BigInteger.valueOf(peso))
+                .divideAndRemainder(BigInteger.valueOf(somaPesos));
     }
 
     record Resultado(List<Pedido> pedidos, BigDecimal totalLote) {

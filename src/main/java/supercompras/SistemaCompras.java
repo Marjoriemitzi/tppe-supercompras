@@ -49,7 +49,7 @@ public class SistemaCompras {
             throw new IllegalStateException("Nao ha listas pendentes para fechar a rodada");
         }
         Map<String, Integer> lote = LoteCompras.consolidar(listas);
-        List<CotacaoValida> cotacoes = ordenarPorMenorSubtotal(lote, coletarCotacoes(lote));
+        List<CotacaoValida> cotacoes = ordenarPorMenorTotal(lote, coletarCotacoes(lote));
         ServicoCompra.CompraRealizada compra = servicoCompra.comprar(lote, comoCandidatos(cotacoes));
         CotacaoSelecionada cotacao = cotacaoDaCompra(compra, cotacoes);
         String protocolo = compra.protocolo();
@@ -174,20 +174,20 @@ public class SistemaCompras {
         }
     }
 
-    private static List<CotacaoValida> ordenarPorMenorSubtotal(Map<String, Integer> lote,
-                                                               List<CotacaoValida> cotacoes) {
-        List<CotacaoValida> ordenadas = new ArrayList<>(cotacoes);
-        ordenadas.sort(Comparator.comparingDouble(cotacao -> subtotal(lote, cotacao)));
-        return ordenadas;
-    }
+private static List<CotacaoValida> ordenarPorMenorTotal(Map<String, Integer> lote,
+                                                        List<CotacaoValida> cotacoes) {
+    List<CotacaoValida> ordenadas = new ArrayList<>(cotacoes);
+    ordenadas.sort(Comparator.comparingDouble(cotacao -> total(lote, cotacao)));
+    return ordenadas;
+}
 
-    private static double subtotal(Map<String, Integer> lote, CotacaoValida cotacao) {
-        double subtotal = 0;
-        for (Map.Entry<String, BigDecimal> item : cotacao.precos().entrySet()) {
-            subtotal += item.getValue().doubleValue() * lote.get(item.getKey());
-        }
-        return subtotal + cotacao.frete().doubleValue();
+private static double total(Map<String, Integer> lote, CotacaoValida cotacao) {
+    double total = 0;
+    for (Map.Entry<String, BigDecimal> item : cotacao.precos().entrySet()) {
+        total += item.getValue().doubleValue() * lote.get(item.getKey());
     }
+    return total + cotacao.frete().doubleValue();
+}
 
     private static void registrarDesqualificacao() {
         LOGGER.warning("Cotacao desqualificada");

@@ -27,58 +27,60 @@ final class FracionamentoCompras {
         Collections.sort(compradores);
 
         Map<String, Map<String, BigDecimal>> valoresPorComprador = new TreeMap<>();
-        Map<String, Long> subtotalCentavos = new TreeMap<>();
+        Map<String, BigInteger> subtotalCentavos = new TreeMap<>();
         for (String comprador : compradores) {
             valoresPorComprador.put(comprador, new LinkedHashMap<>());
-            subtotalCentavos.put(comprador, 0L);
+            subtotalCentavos.put(comprador, BigInteger.ZERO);
         }
 
-        long totalLinhaCentavos = 0L;
+        BigInteger totalLinhaCentavos = BigInteger.ZERO;
         for (String sku : lote.keySet()) {
             BigDecimal linha = arredondar(precos.get(sku).multiply(BigDecimal.valueOf(lote.get(sku))));
-            long totalCentavos = emCentavos(linha);
-            totalLinhaCentavos += totalCentavos;
+            BigInteger totalCentavos = emCentavos(linha);
+            totalLinhaCentavos = totalLinhaCentavos.add(totalCentavos);
 
-            Map<String, Long> pesos = new TreeMap<>();
-            long somaPesos = 0L;
+            Map<String, BigInteger> pesos = new TreeMap<>();
+            BigInteger somaPesos = BigInteger.ZERO;
             for (String comprador : compradores) {
                 Integer quantidade = listasDaRodada.get(comprador).get(sku);
-                long peso = quantidade == null ? 0L : quantidade.longValue();
+                BigInteger peso = quantidade == null
+                        ? BigInteger.ZERO
+                        : BigInteger.valueOf(quantidade);
                 pesos.put(comprador, peso);
-                somaPesos += peso;
+                somaPesos = somaPesos.add(peso);
             }
 
-            Map<String, Long> parcelas = repartir(totalCentavos, pesos, somaPesos);
+            Map<String, BigInteger> parcelas = repartir(totalCentavos, pesos, somaPesos);
             for (String comprador : compradores) {
-                long parcela = parcelas.get(comprador);
+                BigInteger parcela = parcelas.get(comprador);
                 BigDecimal valor = deCentavos(parcela);
                 valoresPorComprador.get(comprador).put(sku, valor);
-                subtotalCentavos.put(comprador, subtotalCentavos.get(comprador) + parcela);
+                subtotalCentavos.put(comprador, subtotalCentavos.get(comprador).add(parcela));
             }
         }
 
-        long freteCentavos = emCentavos(arredondar(frete));
-        Map<String, Long> pesosFrete = new TreeMap<>();
-        long somaSubtotais = 0L;
+        BigInteger freteCentavos = emCentavos(arredondar(frete));
+        Map<String, BigInteger> pesosFrete = new TreeMap<>();
+        BigInteger somaSubtotais = BigInteger.ZERO;
         for (String comprador : compradores) {
-            long peso = subtotalCentavos.get(comprador);
+            BigInteger peso = subtotalCentavos.get(comprador);
             pesosFrete.put(comprador, peso);
-            somaSubtotais += peso;
+            somaSubtotais = somaSubtotais.add(peso);
         }
-        Map<String, Long> parcelasFrete = repartir(freteCentavos, pesosFrete, somaSubtotais);
+        Map<String, BigInteger> parcelasFrete = repartir(freteCentavos, pesosFrete, somaSubtotais);
 
         List<Pedido> pedidos = montarPedidos(compradores, listasDaRodada, valoresPorComprador,
                 subtotalCentavos, parcelasFrete, mercado, protocolo);
 
-        long totalLoteCentavos = totalLinhaCentavos + freteCentavos;
+        BigInteger totalLoteCentavos = totalLinhaCentavos.add(freteCentavos);
         return new Resultado(pedidos, deCentavos(totalLoteCentavos));
     }
 
     private static List<Pedido> montarPedidos(List<String> compradores,
                                                Map<String, Map<String, Integer>> listasDaRodada,
                                                Map<String, Map<String, BigDecimal>> valoresPorComprador,
-                                               Map<String, Long> subtotalCentavos,
-                                               Map<String, Long> parcelasFrete,
+                                               Map<String, BigInteger> subtotalCentavos,
+                                               Map<String, BigInteger> parcelasFrete,
                                                String mercado,
                                                String protocolo) {
         List<Pedido> pedidos = new ArrayList<>();
@@ -98,39 +100,42 @@ final class FracionamentoCompras {
             }
             pedido.setValoresPorSku(Collections.unmodifiableMap(valores));
 
-            long subtotal = subtotalCentavos.get(comprador);
-            long freteComprador = parcelasFrete.get(comprador);
+            BigInteger subtotal = subtotalCentavos.get(comprador);
+            BigInteger freteComprador = parcelasFrete.get(comprador);
             pedido.setSubtotal(deCentavos(subtotal));
             pedido.setFrete(deCentavos(freteComprador));
-            pedido.setTotal(deCentavos(subtotal + freteComprador));
+            pedido.setTotal(deCentavos(subtotal.add(freteComprador)));
             pedidos.add(pedido);
         }
         return Collections.unmodifiableList(pedidos);
     }
 
-    private static Map<String, Long> repartir(long total, Map<String, Long> pesos, long somaPesos) {
-        Map<String, Long> partes = new TreeMap<>();
-        Map<String, Long> restos = new TreeMap<>();
-        long somaPartesInteiras = 0L;
+    private static Map<String, BigInteger> repartir(BigInteger total,
+                                                     Map<String, BigInteger> pesos,
+                                                     BigInteger somaPesos) {
+        Map<String, BigInteger> partes = new TreeMap<>();
+        Map<String, BigInteger> restos = new TreeMap<>();
+        BigInteger somaPartesInteiras = BigInteger.ZERO;
 
-        for (Map.Entry<String, Long> entrada : pesos.entrySet()) {
-            long peso = entrada.getValue();
-            long parte;
-            long resto;
-            if (somaPesos == 0L) {
-                parte = 0L;
-                resto = 0L;
+        for (Map.Entry<String, BigInteger> entrada : pesos.entrySet()) {
+            BigInteger peso = entrada.getValue();
+            BigInteger parte;
+            BigInteger resto;
+            if (somaPesos.signum() == 0) {
+                parte = BigInteger.ZERO;
+                resto = BigInteger.ZERO;
             } else {
-                BigInteger[] divisao = calcularDivisaoComResto(total, peso, somaPesos);
-                parte = divisao[0].longValueExact();
-                resto = divisao[1].longValueExact();
+                BigInteger[] divisao = total.multiply(peso)
+                        .divideAndRemainder(somaPesos);
+                parte = divisao[0];
+                resto = divisao[1];
             }
             partes.put(entrada.getKey(), parte);
             restos.put(entrada.getKey(), resto);
-            somaPartesInteiras += parte;
+            somaPartesInteiras = somaPartesInteiras.add(parte);
         }
 
-        long restantes = total - somaPartesInteiras;
+        BigInteger restantes = total.subtract(somaPartesInteiras);
         List<String> ordem = new ArrayList<>(pesos.keySet());
         ordem.sort((primeiro, segundo) -> {
             int porResto = restos.get(segundo).compareTo(restos.get(primeiro));
@@ -138,11 +143,11 @@ final class FracionamentoCompras {
         });
 
         for (String comprador : ordem) {
-            if (restantes == 0L) {
+            if (restantes.signum() == 0) {
                 break;
             }
-            partes.put(comprador, partes.get(comprador) + 1L);
-            restantes--;
+            partes.put(comprador, partes.get(comprador).add(BigInteger.ONE));
+            restantes = restantes.subtract(BigInteger.ONE);
         }
         return partes;
     }
@@ -151,18 +156,12 @@ final class FracionamentoCompras {
         return valor.setScale(2, ARREDONDAMENTO);
     }
 
-    private static long emCentavos(BigDecimal valor) {
-        return valor.movePointRight(2).longValueExact();
+    private static BigInteger emCentavos(BigDecimal valor) {
+        return valor.movePointRight(2).toBigIntegerExact();
     }
 
-    private static BigDecimal deCentavos(long valor) {
-        return BigDecimal.valueOf(valor).movePointLeft(2).setScale(2, ARREDONDAMENTO);
-    }
-
-    private static BigInteger[] calcularDivisaoComResto(long total, long peso, long somaPesos) {
-        return BigInteger.valueOf(total)
-                .multiply(BigInteger.valueOf(peso))
-                .divideAndRemainder(BigInteger.valueOf(somaPesos));
+    private static BigDecimal deCentavos(BigInteger valor) {
+        return new BigDecimal(valor).movePointLeft(2).setScale(2, ARREDONDAMENTO);
     }
 
     record Resultado(List<Pedido> pedidos, BigDecimal totalLote) {

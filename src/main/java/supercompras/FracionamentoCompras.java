@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +66,20 @@ final class FracionamentoCompras {
         }
         Map<String, Long> parcelasFrete = repartir(freteCentavos, pesosFrete, somaSubtotais);
 
+        List<Pedido> pedidos = montarPedidos(compradores, listasDaRodada, valoresPorComprador,
+                subtotalCentavos, parcelasFrete, mercado, protocolo);
+
+        long totalLoteCentavos = totalLinhaCentavos + freteCentavos;
+        return new Resultado(pedidos, deCentavos(totalLoteCentavos));
+    }
+
+    private static List<Pedido> montarPedidos(List<String> compradores,
+                                               Map<String, Map<String, Integer>> listasDaRodada,
+                                               Map<String, Map<String, BigDecimal>> valoresPorComprador,
+                                               Map<String, Long> subtotalCentavos,
+                                               Map<String, Long> parcelasFrete,
+                                               String mercado,
+                                               String protocolo) {
         List<Pedido> pedidos = new ArrayList<>();
         for (String comprador : compradores) {
             Pedido pedido = new Pedido();
@@ -91,9 +104,7 @@ final class FracionamentoCompras {
             pedido.setTotal(deCentavos(subtotal + freteComprador));
             pedidos.add(pedido);
         }
-
-        long totalLoteCentavos = totalLinhaCentavos + freteCentavos;
-        return new Resultado(pedidos, deCentavos(totalLoteCentavos));
+        return Collections.unmodifiableList(pedidos);
     }
 
     private static Map<String, Long> repartir(long total, Map<String, Integer> pesos, long somaPesos) {

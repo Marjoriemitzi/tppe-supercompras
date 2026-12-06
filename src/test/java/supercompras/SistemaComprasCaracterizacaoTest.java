@@ -34,8 +34,8 @@ public class SistemaComprasCaracterizacaoTest {
         assertEquals("P-1", res.getProtocolo());
         assertEquals(2, res.getPedidos().size());
         assertEquals(2, repo.todosSalvos().size());
-        assertEquals(0, new BigDecimal("5.00").compareTo(res.getPedidos().get(0).getFrete()));
-        assertEquals(0, new BigDecimal("5.00").compareTo(res.getPedidos().get(1).getFrete()));
+        assertEquals(0, new BigDecimal("2.50").compareTo(res.getPedidos().get(0).getFrete()));
+        assertEquals(0, new BigDecimal("7.50").compareTo(res.getPedidos().get(1).getFrete()));
     }
 
     @Test

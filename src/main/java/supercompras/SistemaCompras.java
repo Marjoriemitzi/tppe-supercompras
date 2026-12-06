@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -90,42 +89,17 @@ public class SistemaCompras {
         assert protocolo != null && !protocolo.isBlank() : "Protocolo confirmado obrigatorio";
         assert !listasDaRodada.isEmpty() : "Rodada deve conter ao menos um comprador";
 
+        Map<String, Integer> lote = LoteCompras.consolidar(listasDaRodada);
+        FracionamentoCompras.Resultado fracionamento = FracionamentoCompras.fracionar(
+                lote, cotacao.precos(), cotacao.frete(), listasDaRodada,
+                cotacao.nomeMercado(), protocolo);
+
         ResultadoRodada resultado = new ResultadoRodada();
         resultado.mercadoVencedor = cotacao.nomeMercado();
         resultado.protocolo = protocolo;
-        double freteUnitario = cotacao.frete().doubleValue() / listasDaRodada.size();
-        double totalLote = 0;
-
-        for (Map.Entry<String, Map<String, Integer>> entrada : listasDaRodada.entrySet()) {
-            Pedido pedido = criarPedido(cotacao, protocolo, entrada.getKey(), entrada.getValue(), freteUnitario);
-            totalLote += pedido.getSubtotal().doubleValue() + freteUnitario;
-            resultado.pedidos.add(pedido);
-        }
-        resultado.totalLote = BigDecimal.valueOf(Math.round(totalLote * 100) / 100.0);
+        resultado.totalLote = fracionamento.totalLote();
+        resultado.pedidos = fracionamento.pedidos();
         return resultado;
-    }
-
-    private Pedido criarPedido(CotacaoSelecionada cotacao, String protocolo, String comprador,
-                               Map<String, Integer> itens, double freteUnitario) {
-        Pedido pedido = new Pedido();
-        pedido.setId(protocolo + "-" + comprador);
-        pedido.setCompradorId(comprador);
-        pedido.setMercado(cotacao.nomeMercado());
-        pedido.setProtocolo(protocolo);
-        pedido.setItens(itens);
-
-        double subtotal = 0;
-        Map<String, BigDecimal> valores = new HashMap<>();
-        for (String sku : itens.keySet()) {
-            double valor = Math.round(cotacao.precos().get(sku).doubleValue() * itens.get(sku) * 100) / 100.0;
-            valores.put(sku, BigDecimal.valueOf(valor));
-            subtotal += valor;
-        }
-        pedido.setValoresPorSku(valores);
-        pedido.setSubtotal(BigDecimal.valueOf(subtotal));
-        pedido.setFrete(BigDecimal.valueOf(Math.round(freteUnitario * 100) / 100.0));
-        pedido.setTotal(BigDecimal.valueOf(Math.round((subtotal + freteUnitario) * 100) / 100.0));
-        return pedido;
     }
 
     private record CotacaoSelecionada(Mercado mercado, String nomeMercado,

@@ -14,7 +14,7 @@ public class FracionamentoMaiorRestoRN07Test {
     @Test
     public void deveEntregarUmCentavoAoCompradorDeMenorIdNoEmpateDeResto() {
         MercadoFalso mercado = new MercadoFalso("Mercado Maior Resto")
-                .comPreco("LEI-0001", "0.005")
+                .comPreco("LEI-0001", "0.015")
                 .comFrete("0")
                 .comProtocolo("PROT-R07");
         RepositorioEmMemoria repositorio = new RepositorioEmMemoria();
@@ -33,18 +33,18 @@ public class FracionamentoMaiorRestoRN07Test {
         Pedido ana = pedidos.get(0);
         Pedido bia = pedidos.get(1);
 
-        assertEquals(0, new BigDecimal("0.01").compareTo(ana.getValoresPorSku().get("LEI-0001")));
-        assertEquals(0, BigDecimal.ZERO.setScale(2).compareTo(bia.getValoresPorSku().get("LEI-0001")));
-        assertEquals(0, new BigDecimal("0.01").compareTo(ana.getSubtotal()));
-        assertEquals(0, BigDecimal.ZERO.setScale(2).compareTo(bia.getSubtotal()));
+        assertEquals(0, new BigDecimal("0.02").compareTo(ana.getValoresPorSku().get("LEI-0001")));
+        assertEquals(0, new BigDecimal("0.01").compareTo(bia.getValoresPorSku().get("LEI-0001")));
+        assertEquals(0, new BigDecimal("0.02").compareTo(ana.getSubtotal()));
+        assertEquals(0, new BigDecimal("0.01").compareTo(bia.getSubtotal()));
 
         BigDecimal somaValores = ana.getValoresPorSku().get("LEI-0001")
                 .add(bia.getValoresPorSku().get("LEI-0001"));
-        assertEquals(0, new BigDecimal("0.01").compareTo(somaValores));
+        assertEquals(0, new BigDecimal("0.03").compareTo(somaValores));
 
         BigDecimal somaTotais = ana.getTotal().add(bia.getTotal());
-        assertEquals(0, new BigDecimal("0.01").compareTo(somaTotais));
-        assertEquals(0, new BigDecimal("0.01").compareTo(resultado.getTotalLote()));
+        assertEquals(0, new BigDecimal("0.03").compareTo(somaTotais));
+        assertEquals(0, new BigDecimal("0.03").compareTo(resultado.getTotalLote()));
 
         assertEquals(2, ana.getValoresPorSku().get("LEI-0001").scale());
         assertEquals(2, bia.getValoresPorSku().get("LEI-0001").scale());

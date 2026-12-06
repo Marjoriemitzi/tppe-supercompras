@@ -83,7 +83,6 @@ _Pelo menos duas decisões em que houve discordância, as alternativas e o crit�
 _O que o sistema ainda não protege. Honestidade vale ponto na defesa._
 
 - `SistemaCompras.receberLista` protege contra mutação do mapa e contra duplicidade na mesma rodada, mas não implementa controle de concorrência (*thread-safety*) caso múltiplas threads enviem listas simultaneamente.
-- **Ordem do fail-over (RN-08):** enquanto a RN-05/06 não for integrada, as cotações são ordenadas pelo subtotal em `double`, sem incluir o frete e sem desempate por nome do mercado.
 - **Mercado repetido (RN-08):** o `ServicoCompra` identifica "o mesmo mercado" pela instância do objeto; dois objetos diferentes com o mesmo `nome()` seriam tratados como mercados distintos.
 
 ## 8. Quem fez o quê

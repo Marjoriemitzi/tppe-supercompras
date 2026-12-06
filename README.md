@@ -163,7 +163,7 @@ O mapeamento verificável de *code smells*, refatorações aplicadas, ciclo TDD 
 | Integrante | Matrícula | GitHub | Foco Principal |
 | :--- | :--- | :--- | :--- |
 | Dannyeclisson | `211061592` | [@Dannyeclisson](https://github.com/Dannyeclisson) | Lote (RN-03) e Cotação Hostil (RN-04) |
-| Pedro | *(preencher)* | *@usuario* | Precisão Monetária (RN-05) e Desempate (RN-06) |
+| Pedro |  `190094320` |[@PedroSiq](https://github.com/PedroSiq)  | Precisão Monetária (RN-05) e Desempate (RN-06) |
 
 ### 🔹 Dupla 3 — Rateio, Modelos e Fail-Over de Compra
 

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.logging.Logger;
+import java.math.RoundingMode;
 
 /** Fachada para orquestracao das rodadas de compras coletivas
  */
@@ -48,13 +49,13 @@ public class SistemaCompras {
             throw new IllegalStateException("Nao ha listas pendentes para fechar a rodada");
         }
         Map<String, Integer> lote = LoteCompras.consolidar(listas);
-        List<CotacaoValida> cotacoes = ordenarPorMenorSubtotal(lote, coletarCotacoes(lote));
+        List<CotacaoValida> cotacoes = ordenarPorTotalcomNome(lote, coletarCotacoes(lote));
         ServicoCompra.CompraRealizada compra = servicoCompra.comprar(lote, comoCandidatos(cotacoes));
         CotacaoSelecionada cotacao = cotacaoDaCompra(compra, cotacoes);
         String protocolo = compra.protocolo();
         Map<String, Map<String, Integer>> listasDaRodada = consumirListasPendentes();
 
-        ResultadoRodada resultado = montarResultado(cotacao, protocolo, listasDaRodada);
+        ResultadoRodada resultado = montarResultado(cotacao, protocolo, listasDaRodada, lote);
         PersistenciaRodada.salvarTodos(repo, resultado.getPedidos(), protocolo, cotacao.nomeMercado());
         return resultado;
     }
@@ -85,7 +86,8 @@ public class SistemaCompras {
     }
 
     private ResultadoRodada montarResultado(CotacaoSelecionada cotacao, String protocolo,
-                                            Map<String, Map<String, Integer>> listasDaRodada) {
+        Map<String, Map<String, Integer>> listasDaRodada,
+        Map<String, Integer> lote) {
         assert protocolo != null && !protocolo.isBlank() : "Protocolo confirmado obrigatorio";
         assert !listasDaRodada.isEmpty() : "Rodada deve conter ao menos um comprador";
 
@@ -100,6 +102,18 @@ public class SistemaCompras {
         resultado.totalLote = fracionamento.totalLote();
         resultado.pedidos = fracionamento.pedidos();
         return resultado;
+    }
+
+    private static BigDecimal totalDoMercado(Map<String, BigDecimal> precos, BigDecimal frete,
+                                             Map<String, Integer> lote) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (Map.Entry<String, Integer> item : lote.entrySet()) {
+            BigDecimal linha = precos.get(item.getKey())
+                    .multiply(BigDecimal.valueOf(item.getValue()))
+                    .setScale(2, RoundingMode.HALF_EVEN);
+            total = total.add(linha);
+        }
+        return total.add(frete.setScale(2, RoundingMode.HALF_EVEN));
     }
 
     private record CotacaoSelecionada(Mercado mercado, String nomeMercado,
@@ -148,25 +162,19 @@ public class SistemaCompras {
         }
     }
 
-    private static List<CotacaoValida> ordenarPorMenorSubtotal(Map<String, Integer> lote,
-                                                               List<CotacaoValida> cotacoes) {
+    private static List<CotacaoValida> ordenarPorTotalcomNome(Map<String, Integer> lote,
+                                                            List<CotacaoValida> cotacoes) {
         List<CotacaoValida> ordenadas = new ArrayList<>(cotacoes);
-        ordenadas.sort(Comparator.comparingDouble(cotacao -> subtotal(lote, cotacao)));
+        ordenadas.sort(Comparator
+            .comparing((CotacaoValida cotacao) ->
+                    totalDoMercado(cotacao.precos(), cotacao.frete(), lote))
+            .thenComparing(CotacaoValida::nome));
         return ordenadas;
-    }
-
-    private static double subtotal(Map<String, Integer> lote, CotacaoValida cotacao) {
-        double subtotal = 0;
-        for (Map.Entry<String, BigDecimal> item : cotacao.precos().entrySet()) {
-            subtotal += item.getValue().doubleValue() * lote.get(item.getKey());
-        }
-        return subtotal;
     }
 
     private static void registrarDesqualificacao() {
         LOGGER.warning("Cotacao desqualificada");
     }
-
     private record CotacaoValida(Mercado mercado, String nome, Map<String, BigDecimal> precos, BigDecimal frete) {
     }
 }

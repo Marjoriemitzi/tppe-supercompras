@@ -185,20 +185,23 @@ public class SistemaCompras {
         }
     }
 
-private static List<CotacaoValida> ordenarPorMenorTotal(Map<String, Integer> lote,
-                                                        List<CotacaoValida> cotacoes) {
-    List<CotacaoValida> ordenadas = new ArrayList<>(cotacoes);
-    ordenadas.sort(Comparator.comparingDouble(cotacao -> total(lote, cotacao)));
-    return ordenadas;
-}
-
-private static double total(Map<String, Integer> lote, CotacaoValida cotacao) {
-    double total = 0;
-    for (Map.Entry<String, BigDecimal> item : cotacao.precos().entrySet()) {
-        total += item.getValue().doubleValue() * lote.get(item.getKey());
+    private static List<CotacaoValida> ordenarPorMenorTotal(Map<String, Integer> lote,
+                                                            List<CotacaoValida> cotacoes) {
+        List<CotacaoValida> ordenadas = new ArrayList<>(cotacoes);
+        ordenadas.sort(Comparator.comparing(cotacao -> total(lote, cotacao)));
+        return ordenadas;
     }
-    return total + cotacao.frete().doubleValue();
-}
+
+    private static BigDecimal total(Map<String, Integer> lote, CotacaoValida cotacao) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (Map.Entry<String, Integer> item : lote.entrySet()) {
+            BigDecimal linha = cotacao.precos().get(item.getKey())
+                    .multiply(BigDecimal.valueOf(item.getValue()))
+                    .setScale(2, RoundingMode.HALF_EVEN);
+            total = total.add(linha);
+        }
+        return total.add(cotacao.frete().setScale(2, RoundingMode.HALF_EVEN));
+    }
 
     private static void registrarDesqualificacao() {
         LOGGER.warning("Cotacao desqualificada");

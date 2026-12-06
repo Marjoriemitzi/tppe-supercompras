@@ -189,8 +189,10 @@ public class SistemaCompras {
     private static List<CotacaoValida> ordenarPorMenorTotal(Map<String, Integer> lote,
                                                             List<CotacaoValida> cotacoes) {
         List<CotacaoValida> ordenadas = new ArrayList<>(cotacoes);
-        ordenadas.sort(Comparator.comparing(cotacao ->
-            totalDoMercado(cotacao.precos(), cotacao.frete(), lote)));
+            ordenadas.sort(Comparator
+                .comparing((CotacaoValida cotacao) ->
+                        totalDoMercado(cotacao.precos(), cotacao.frete(), lote))
+                .thenComparing(CotacaoValida::nome));
         return ordenadas;
     }
 

@@ -4,6 +4,7 @@
 **Integrantes (8):** _(nome, matrícula, @usuário no Git)_
 
 - Gabriela Dourado França - 231026821 - @gabrieladouradof
+- Vinicius Castelo - 200062883 - @Vini47
 - Sunamita Vitória - 221008697 - @Sunamit
 
 > Este relatório é o seu roteiro para a defesa oral. Preencha com **fatos verificáveis** (hashes de commit, nomes de testes). Ele não substitui o domínio individual do código.
@@ -14,6 +15,8 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 
 - **Barricada e Logs (Dupla 1 — RN-02 e LogSeguro):** `ValidadorEntrada` atua como barricada na entrada de `SistemaCompras.receberLista`, validando estrutura, limites, formato de SKU e criando cópia defensiva imutável antes de qualquer dado entrar no núcleo. `LogSeguro` centraliza os registros via `java.util.logging` com sanitização de quebras de linha e caracteres de controle, substituindo `System.out.println`.
 - **Compra e Fail-Over (Dupla 3 — RN-08):** no legado, `fecharRodada` comprava só no mercado vencedor e engolia qualquer falha (`catch` + `printStackTrace`), seguindo com protocolo `null`. Agora `SistemaCompras` ordena as cotações válidas e delega a compra ao `ServicoCompra`, que tenta os mercados em ordem crescente, para no primeiro protocolo válido, nunca repete mercado, entrega lote e preços como cópias imutáveis (só SKUs do lote), deixa `Error` propagar e lança `SemCotacaoValidaException` / `CompraNaoRealizadaException` sem consumir as listas pendentes.
+- **Fracionamento (Dupla 3 — RN-07):** `SistemaCompras.montarResultado` delega a `FracionamentoCompras`, os valores por SKU são repartidos pelo maior resto em centavos, o frete é proporcional ao subtotal e os totais são calculados sem `double`.
+- **Valores e formato (Dupla 3 — RN-09):** `Pedido` normaliza valores monetários para escala 2 e gera o identificador como protocolo e comprador, `ResultadoRodada` normaliza o total e entrega pedidos em lista imutável.
 
 ## 2. Code smells e refatorações
 
@@ -22,6 +25,8 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | 1 | Saída direta em console com dados brutos (`System.out.println`) / risco de log forging | `SistemaCompras.receberLista` | *Extract Class* (`LogSeguro` com `java.util.logging` e sanitização) | `LogSeguroTest`, `ContratoApiTest` | `8d1ab13` |
 | 2 | Falta de barricada e acoplamento de validação na fachada | `SistemaCompras.receberLista` | *Extract Method / Move Method* para `ValidadorEntrada.validarECopiarLista` | `ListaComprasRN02Test`, `ContratoApiTest` | `8107099` |
 | 3 | Long Method + exceção engolida (`catch (Exception e) { e.printStackTrace(); }`) | `SistemaCompras.fecharRodada` (legado: compra só no vencedor, protocolo `null` seguia adiante) | Extract Class (`ServicoCompra`) + Replace Error Code with Exception (`CompraNaoRealizadaException`) | `ServicoCompraTest`, `SistemaComprasFailoverTest`, `EncerramentoRodadaTest` | `580861e`, `89325e8` |
+| 4 | Método longo misturando fracionamento, precisão monetária e criação de pedidos | `SistemaCompras.montarResultado` | *Extract Class* (`FracionamentoCompras`) e *Extract Method* (`montarPedidos`) | `FracionamentoMaiorRestoRN07Test` | `17a28bb`, `d4450dd` |
+| 5 | Uso de `double` e conversões em `long` para dinheiro | Cálculo de fracionamento, frete e totais | *Replace Primitive with BigInteger/BigDecimal* e normalização `HALF_EVEN` | `FracionamentoMaiorRestoRN07Test`, `ValoresFormatoResultadoRN09Test` | `4132e77`, `04d1cd8`, `bedeaf4` |
 
 ## 3. TDD: regra por regra
 
@@ -33,9 +38,9 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | RN-04 | | | | |
 | RN-05 | | | | |
 | RN-06 | | | | |
-| RN-07 | | | | |
+| RN-07 | `FracionamentoMaiorRestoRN07Test` (maior resto, pesos altos, vários SKUs e empate do frete) e `SistemaComprasCaracterizacaoTest` | `fe0edab`, `cb89215`, `e17d423`, `3b66153` | `17a28bb`, `27d2865`, `4132e77`, `04d1cd8` | `d4450dd`, `27528e9`, `526b7be` |
 | RN-08 | `ServicoCompraTest` (13 testes), `SistemaComprasFailoverTest` (3 testes) | `17ad6e1`, `51b46fb` | `580861e`, `89325e8` | — |
-| RN-09 | | | | |
+| RN-09 | `ValoresFormatoResultadoRN09Test` (ordem, identidade, escala 2, somas e resultado imutável) | `8e28f52` | `bedeaf4` | — |
 | RN-10 | | | | |
 | RN-11 | | | | |
 | RN-12 | | | | |
@@ -55,6 +60,8 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 | Cópia defensiva / imutabilidade (RN-08) | `ServicoCompra.comprar`: lote e preços entregues ao mercado como cópias imutáveis, preços só com SKUs do lote | Mercado hostil alterar lote/preços da rodada ou receber preços de SKUs fora do lote | `mapasEntreguesAoMercadoSaoImutaveis`, `entregaAoMercadoSomenteOsPrecosDosSkusDoLote`, `mercadoQueTentaAlterarOsMapasNaCompraNaoContaminaACompra` | Uma cópia por tentativa; mercado que tenta alterar o mapa recebe `UnsupportedOperationException` e é tratado como falha (fail-over) |
 | Exceção com contexto (RN-08) | `ServicoCompra.comprar`: `SemCotacaoValidaException` (sem candidatos) e `CompraNaoRealizadaException` (todos falharam) | Rodada "concluída" com protocolo `null` (bug do legado) | `lancaSemCotacaoValidaQuandoNaoHaCandidatos`, `lancaCompraNaoRealizadaQuandoTodosFalhamTentandoCadaUmUmaVez` | Mensagem genérica, sem texto vindo do mercado (evita vazar dados externos) |
 | Asserção (RN-08) | `SistemaCompras.cotacaoDaCompra`: o mercado que aceitou a compra tem que estar entre as cotações válidas | Montar pedidos com preço/frete de um mercado que não foi cotado | Coberto indiretamente por `SistemaComprasFailoverTest` | Nenhum em uso normal; só dispara se o código estiver errado |
+| Precisão monetária / tipos fortes (RN-07) | `FracionamentoCompras` usa `BigInteger` em centavos e `BigDecimal` com `HALF_EVEN` para conversões | Evita erros de ponto flutuante, overflow em `T × peso / S` e perda de centavos | `FracionamentoMaiorRestoRN07Test` (`deveRepartirLinhaGrandeSemEstouroAritmetico`, `deveRepartirLinhaComCentavosAcimaDoLimiteLong`) | Uso de objetos aritméticos maiores por operação, compensado pela precisão binária exata exigida pelo enunciado |
+| Cópia defensiva / imutabilidade (RN-09) | `Pedido.congelar`, `PedidoRepositorioJdbc.mapearPedido` e `ResultadoRodada.getPedidos` protegem objetos e coleções expostos | Impede alteração externa de pedidos, itens e valores após serem confirmados ou recuperados | `PedidoRepositorioJdbcTest` (`deveRetornarColecoesImutaveisEEscalaMonetariaDoisNaBusca`) e `ValoresFormatoResultadoRN09Test` | Pedidos em construção continuam mutáveis internamente, a fronteira externa recebe cópias/coleções protegidas |
 
 ## 5. Onde NÃO aplicamos defesa (e por quê)
 
@@ -85,3 +92,4 @@ _O que o sistema ainda não protege. Honestidade vale ponto na defesa._
 |---|---|
 | Gabriela Dourado França | `LogSeguro` e `LogSeguroTest` (`2d57f52`, `8d1ab13`); testes TDD e de ataque da RN-02 (`ListaComprasRN02Test`, `7de59c1`); barricada `ValidadorEntrada.validarECopiarLista` com cópia defensiva e bloqueio de duplicidade em `SistemaCompras.receberLista` (`8107099`). |
 | Sunamita Vitória (@Sunamit) | RN-08: `ServicoCompra` + `ServicoCompraTest` (`17ad6e1`, `580861e`); fail-over integrado no `SistemaCompras` + `SistemaComprasFailoverTest` (`51b46fb`, `89325e8`); resolução do conflito da branch da Dupla 4 com a main (`3d799e1`) |
+| Vinicius Castelo (@Vini47) | RN-07: `FracionamentoCompras` com maior resto, divisão proporcional do frete, precisão `BigInteger`/`HALF_EVEN` e testes `FracionamentoMaiorRestoRN07Test`, commits `fe0edab`, `17a28bb`, `cb89215`, `4132e77`, `d4450dd`, `27528e9`, `526b7be`. RN-09: normalização escala 2 em `Pedido` e `ResultadoRodada`, identidade e testes `ValoresFormatoResultadoRN09Test`, commits `8e28f52`, `bedeaf4`. |

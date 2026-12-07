@@ -17,33 +17,33 @@
 ---
 
 <div align="center">
-  <h2>📑 Índice</h2>
+  <h2> Índice</h2>
 </div>
 
-- [📖 Sobre o Projeto](#-sobre-o-projeto)
-- [🛠️ Tecnologias e Dependências](#️-tecnologias-e-dependências)
-- [⚙️ Requisitos e Como Executar](#️-requisitos-e-como-executar)
-- [📂 Estrutura do Repositório](#-estrutura-do-repositório)
-- [🔄 Padrão de Processo e Commits](#-padrão-de-processo-e-commits)
-- [📋 Documentação da Defesa](#-documentação-da-defesa)
-- [👥 Integrantes do Grupo](#-integrantes-do-grupo)
+- [ Sobre o Projeto](#-sobre-o-projeto)
+- [ Tecnologias e Dependências](#️-tecnologias-e-dependências)
+- [ Requisitos e Como Executar](#️-requisitos-e-como-executar)
+- [ Estrutura do Repositório](#-estrutura-do-repositório)
+- [ Padrão de Processo e Commits](#-padrão-de-processo-e-commits)
+- [ Documentação da Defesa](#-documentação-da-defesa)
+- [ Integrantes do Grupo](#-integrantes-do-grupo)
 
 ---
 
 <div align="center">
-  <h2>📖 Sobre o Projeto</h2>
+  <h2> Sobre o Projeto</h2>
 </div>
 
 Transformação de um sistema legado de compras coletivas de supermercado em um sistema correto, testado, modular e defensivo, preservando integralmente a API pública congelada e aplicando três pilares principais:
 
-- 🧪 **TDD (Test-Driven Development)** — desenvolvimento guiado por testes no ciclo **vermelho → verde → refatora**.
-- 🧹 **Refatoração Contínua** — identificação de *code smells* do catálogo e aplicação de refatorações em passos pequenos, sempre com a suíte verde.
-- 🛡️ **Programação Defensiva** — barricada de entrada, *fail fast*, pré-condições, asserções (`-ea`), exceções com contexto e `addSuppressed`, cópias defensivas e imutabilidade, `try-with-resources`, consultas SQL parametrizadas (`PreparedStatement`), transações atômicas e *logging* seguro.
+-  **TDD (Test-Driven Development)** — desenvolvimento guiado por testes no ciclo **vermelho → verde → refatora**.
+-  **Refatoração Contínua** — identificação de *code smells* do catálogo e aplicação de refatorações em passos pequenos, sempre com a suíte verde.
+-  **Programação Defensiva** — barricada de entrada, *fail fast*, pré-condições, asserções (`-ea`), exceções com contexto e `addSuppressed`, cópias defensivas e imutabilidade, `try-with-resources`, consultas SQL parametrizadas (`PreparedStatement`), transações atômicas e *logging* seguro.
 
 ---
 
 <div align="center">
-  <h2>🛠️ Tecnologias e Dependências</h2>
+  <h2> Tecnologias e Dependências</h2>
 </div>
 
 <div align="center">
@@ -104,7 +104,7 @@ java -ea "-Dfile.encoding=UTF-8" -cp "out\main;out\test;$libs" org.junit.runner.
 ---
 
 <div align="center">
-  <h2>📂 Estrutura do Repositório</h2>
+  <h2> Estrutura do Repositório</h2>
 </div>
 
 ```text
@@ -123,12 +123,12 @@ tppe-supercompras/
 ---
 
 <div align="center">
-  <h2>🔄 Padrão de Processo e Commits</h2>
+  <h2> Padrão de Processo e Commits</h2>
 </div>
 
-- ✅ Manter `ContratoApiTest` compilando e **verde a cada commit** (a assinatura pública é congelada).
+-  Manter `ContratoApiTest` compilando e **verde a cada commit** (a assinatura pública é congelada).
 - 🔴➡️🟢➡️🔵 Evidenciar o ciclo TDD no histórico Git: commit `test:` (vermelho) antes de `feat:`/`fix:` (verde), seguido de `refactor:` isolado.
-- 🤝 Em trabalho pareado, incluir `Co-authored-by: Nome <email>` na mensagem do commit.
+-  Em trabalho pareado, incluir `Co-authored-by: Nome <email>` na mensagem do commit.
 
 | Prefixo | Finalidade |
 | :--- | :--- |
@@ -140,7 +140,7 @@ tppe-supercompras/
 ---
 
 <div align="center">
-  <h2>📋 Documentação da Defesa</h2>
+  <h2> Documentação da Defesa</h2>
 </div>
 
 O mapeamento verificável de *code smells*, refatorações aplicadas, ciclo TDD por regra (**RN-01 a RN-12**), técnicas defensivas, decisões do grupo e contribuições individuais está registrado em [**`RELATORIO.md`**](./RELATORIO.md).

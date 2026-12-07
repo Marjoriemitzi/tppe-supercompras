@@ -10,7 +10,7 @@
 ![H2 Database](https://img.shields.io/badge/H2-2.3.232-004080?style=for-the-badge&logo=databricks&logoColor=white)
 ![JUnit](https://img.shields.io/badge/JUnit-4.13.2-25A162?style=for-the-badge&logo=junit5&logoColor=white)
 ![Disciplina](https://img.shields.io/badge/Disciplina-TPPE%20(FGA--0242)-4f46e5?style=for-the-badge)
-![Status](https://img.shields.io/badge/Status-Em%20Desenvolvimento-0ea5e9?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-Concluído-16a34a?style=for-the-badge)
 
 </div>
 
@@ -73,12 +73,12 @@ Transformação de um sistema legado de compras coletivas de supermercado em um 
 ### 1. Clonar o repositório e baixar as dependências
 
 ```bash
-git clone https://github.com/Marjoriemitzi/tppe-supercompras.git
+git clone [https://github.com/Marjoriemitzi/tppe-supercompras.git](https://github.com/Marjoriemitzi/tppe-supercompras.git)
 cd tppe-supercompras
 
-curl -L -o libs/h2-2.3.232.jar https://repo1.maven.org/maven2/com/h2database/h2/2.3.232/h2-2.3.232.jar
-curl -L -o libs/junit-4.13.2.jar https://repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar
-curl -L -o libs/hamcrest-core-1.3.jar https://repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar
+curl -L -o libs/h2-2.3.232.jar [https://repo1.maven.org/maven2/com/h2database/h2/2.3.232/h2-2.3.232.jar](https://repo1.maven.org/maven2/com/h2database/h2/2.3.232/h2-2.3.232.jar)
+curl -L -o libs/junit-4.13.2.jar [https://repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar](https://repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar)
+curl -L -o libs/hamcrest-core-1.3.jar [https://repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar](https://repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar)
 ```
 
 ### 2. Compilar e rodar os testes (Linux / macOS)
@@ -155,15 +155,15 @@ O mapeamento verificável de *code smells*, refatorações aplicadas, ciclo TDD 
 
 | Integrante | Matrícula | GitHub | Foco Principal |
 | :--- | :--- | :--- | :--- |
-| Marjorie Mitzi | *(preencher)* | [@Marjoriemitzi](https://github.com/Marjoriemitzi) | Setup, Dublês, Caracterização, RN-01 |
-| Gabriela Dourado | *(preencher)* | [@gabrieladouradof](https://github.com/gabrieladouradof) | Barricada, RN-02, Logs seguros |
+| Marjorie Mitzi | `231039140` | [@Marjoriemitzi](https://github.com/Marjoriemitzi) | Setup, Dublês, Caracterização, RN-01 |
+| Gabriela Dourado | `231026821` | [@gabrieladouradof](https://github.com/gabrieladouradof) | Barricada, RN-02, Logs seguros |
 
 ### 🔹 Dupla 2 — Lote, Cotação e Precisão Monetária
 
 | Integrante | Matrícula | GitHub | Foco Principal |
 | :--- | :--- | :--- | :--- |
 | Dannyeclisson | `211061592` | [@Dannyeclisson](https://github.com/Dannyeclisson) | Lote (RN-03) e Cotação Hostil (RN-04) |
-| Pedro |  `190094320` |[@PedroSiq](https://github.com/PedroSiq)  | Precisão Monetária (RN-05) e Desempate (RN-06) |
+| Pedro | `190094320` | [@PedroSiq](https://github.com/PedroSiq) | Precisão Monetária (RN-05) e Desempate (RN-06) |
 
 ### 🔹 Dupla 3 — Rateio, Modelos e Fail-Over de Compra
 

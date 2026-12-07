@@ -1,12 +1,14 @@
 # Relatório do grupo: Compras Coletivas de Supermercado
 
-**Grupo:** _(nome do grupo)_
-**Integrantes (8):** _(nome, matrícula, @usuário no Git)_
+**Grupo:** SuperCompras (TPPE - FGA0242)
+**Integrantes (8):**
 
+- Marjorie Mitzi Cavalcante Rodrigues - 231039140 - @Marjoriemitzi
 - Gabriela Dourado França - 231026821 - @gabrieladouradof
+- Dannyeclisson - 211061592 - @Dannyeclisson
+- Pedro - 190094320 - @PedroSiq
 - Vinicius Castelo - 200062883 - @Vini47
 - Sunamita Vitória - 221008697 - @Sunamit
-- Dannyeclisson - 211061592 - @Dannyeclisson
 - Jésus Gabriel Carvalho Ventura - 211062956 - @xGabrielCv
 - Luiz Henrique Guimarães Soares - 222022144 - @luizh-gsoares
 
@@ -16,6 +18,7 @@
 
 _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades). Um diagrama simples é bem-vindo._
 
+- **Rede de Segurança e Barricada de Identidade (Dupla 1 — Setup, Caracterização e RN-01):** Antes da refatoração, o comportamento legado foi registrado com os dublês `MercadoFalso` e `RepositorioEmMemoria` e a suíte `SistemaComprasCaracterizacaoTest`. Na entrada de `SistemaCompras.receberLista`, `ValidadorEntrada.validarCompradorId` valida estritamente o `compradorId` em ASCII (`[a-z0-9][a-z0-9_.-]{2,29}`), rejeitando entradas malformadas com `EntradaInvalidaException` genérica sem alterar estado.
 - **Barricada e Logs (Dupla 1 — RN-02 e LogSeguro):** `ValidadorEntrada` atua como barricada na entrada de `SistemaCompras.receberLista`, validando estrutura, limites, formato de SKU e criando cópia defensiva imutável antes de qualquer dado entrar no núcleo. `LogSeguro` centraliza os registros via `java.util.logging` com sanitização de quebras de linha e caracteres de controle, substituindo `System.out.println`.
 - **Compra e Fail-Over (Dupla 3 — RN-08):** no legado, `fecharRodada` comprava só no mercado vencedor e engolia qualquer falha (`catch` + `printStackTrace`), seguindo com protocolo `null`. Agora `SistemaCompras` ordena as cotações válidas e delega a compra ao `ServicoCompra`, que tenta os mercados em ordem crescente, para no primeiro protocolo válido, nunca repete mercado, entrega lote e preços como cópias imutáveis (só SKUs do lote), deixa `Error` propagar e lança `SemCotacaoValidaException` / `CompraNaoRealizadaException` sem consumir as listas pendentes.
 - **Fracionamento (Dupla 3 — RN-07):** `SistemaCompras.montarResultado` delega a `FracionamentoCompras`, os valores por SKU são repartidos pelo maior resto em centavos, o frete é proporcional ao subtotal e os totais são calculados sem `double`.
@@ -28,24 +31,25 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 
 | # | Smell encontrado (nome do catálogo) | Onde estava | Refatoração aplicada (nome) | Teste que protegeu | Commit |
 |---|---|---|---|---|---|
-| 1 | Saída direta em console com dados brutos (`System.out.println`) / risco de log forging | `SistemaCompras.receberLista` | *Extract Class* (`LogSeguro` com `java.util.logging` e sanitização) | `LogSeguroTest`, `ContratoApiTest` | `8d1ab13` |
-| 2 | Falta de barricada e acoplamento de validação na fachada | `SistemaCompras.receberLista` | *Extract Method / Move Method* para `ValidadorEntrada.validarECopiarLista` | `ListaComprasRN02Test`, `ContratoApiTest` | `8107099` |
-| 3 | Long Method + exceção engolida (`catch (Exception e) { e.printStackTrace(); }`) | `SistemaCompras.fecharRodada` (legado: compra só no vencedor, protocolo `null` seguia adiante) | Extract Class (`ServicoCompra`) + Replace Error Code with Exception (`CompraNaoRealizadaException`) | `ServicoCompraTest`, `SistemaComprasFailoverTest`, `EncerramentoRodadaTest` | `580861e`, `89325e8` |
-| 4 | Método longo misturando fracionamento, precisão monetária e criação de pedidos | `SistemaCompras.montarResultado` | *Extract Class* (`FracionamentoCompras`) e *Extract Method* (`montarPedidos`) | `FracionamentoMaiorRestoRN07Test` | `17a28bb`, `d4450dd` |
-| 5 | Uso de `double` e conversões em `long` para dinheiro | Cálculo de fracionamento, frete e totais | *Replace Primitive with BigInteger/BigDecimal* e normalização `HALF_EVEN` | `FracionamentoMaiorRestoRN07Test`, `ValoresFormatoResultadoRN09Test` | `4132e77`, `04d1cd8`, `bedeaf4` |
-| 6 | Long Method (RN-03) | Agrupamento em `SistemaCompras.fecharRodada` | *Extract Class* para `LoteCompras` | `somaQuantidadesDoMesmoSkuDeCompradoresDiferentes`, `entregaOMesmoLoteConsolidadoATodosOsMercados` | `8a331f9` |
-| 7 | Mysterious Name (RN-03) | Variáveis `c` e `l` no agrupamento | *Rename Variable* para `comprador` e `itens` | `consolidaQuantidadesDeMultiplosCompradoresComSkusEmComum` | `8a331f9` |
-| 8 | Long Method (RN-04) | Cotação e seleção no legado de `fecharRodada` | *Extract Method* para `cotarESelecionarPorMenorSubtotal` (etapa histórica) | `continuaComMercadoSaudavelQuandoMercadoMaisBaratoFalhaNaCotacao`, `selecionaMercadoMaisBaratoQuandoAmbosEstaoDisponiveis` | `577ad2f` |
-| 6 | *Long Method*, *Global Data* (`static int contador`) e campos públicos expostos | `SistemaCompras` (`fecharRodada`, campos `mercados` e `repo`) | *Extract Method* (`consolidarLote`, `selecionarCotacao`, `confirmarCompra`, `consumirListasPendentes`), *Encapsulate Field* e remoção de estado estático | `EncerramentoRodadaTest`, `IntegracaoEncerramentoH2Test`, `ContratoApiTest` | `8dca12a`, `be83155`, `7b8f6c6` |
-| 7 | *Large Class* / mistura de orquestração com persistência parcial e logging | `SistemaCompras.fecharRodada` | *Extract Class* (`PersistenciaRodada` com SRP para salvamento um a um, `addSuppressed` e log sanitizado) | `EncerramentoRodadaTest`, `IntegracaoEncerramentoH2Test` | `3944a0a` |
-| 8 | *Exposed Field* (`Connection c`) sem validação de pré-condição | `PedidoRepositorioJdbc` | *Encapsulate Field* (`private final Connection conexao`) com validação fail-fast no construtor | `PedidoRepositorioJdbcTest` (`deveRejeitarConexaoNulaNoConstrutor`) | `14dea36` |
-| 9 | *Long Method* misturando DDL, transação, SQL e mapeamento | `PedidoRepositorioJdbc` (`salvar` e `buscarPorComprador`) | *Extract Method* (`inicializarEsquema`, `inserirPedidoEItens`, `finalizarTransacao`, `reverterTransacao`, `restaurarAutoCommitSeNecessario`, `mapearPedido`, `carregarItens`) e constantes SQL | `PedidoRepositorioJdbcTest`, `ContratoApiTest` | `9e8ccc5` |
+| 1 | Ausência de barricada na entrada de `compradorId` (aceitava `null`, vazio, Unicode e quebras de linha) | `SistemaCompras.receberLista` | *Extract Class* (`ValidadorEntrada.validarCompradorId` com regex ASCII estrita) | `SistemaComprasRn01Test`, `ContratoApiTest` | `1b569b5` |
+| 2 | Saída direta em console com dados brutos (`System.out.println`) / risco de log forging | `SistemaCompras.receberLista` | *Extract Class* (`LogSeguro` com `java.util.logging` e sanitização) | `LogSeguroTest`, `ContratoApiTest` | `8d1ab13` |
+| 3 | Falta de barricada e acoplamento de validação na fachada | `SistemaCompras.receberLista` | *Extract Method / Move Method* para `ValidadorEntrada.validarECopiarLista` | `ListaComprasRN02Test`, `ContratoApiTest` | `8107099` |
+| 4 | Long Method + exceção engolida (`catch (Exception e) { e.printStackTrace(); }`) | `SistemaCompras.fecharRodada` (legado: compra só no vencedor, protocolo `null` seguia adiante) | Extract Class (`ServicoCompra`) + Replace Error Code with Exception (`CompraNaoRealizadaException`) | `ServicoCompraTest`, `SistemaComprasFailoverTest`, `EncerramentoRodadaTest` | `580861e`, `89325e8` |
+| 5 | Método longo misturando fracionamento, precisão monetária e criação de pedidos | `SistemaCompras.montarResultado` | *Extract Class* (`FracionamentoCompras`) e *Extract Method* (`montarPedidos`) | `FracionamentoMaiorRestoRN07Test` | `17a28bb`, `d4450dd` |
+| 6 | Uso de `double` e conversões em `long` para dinheiro | Cálculo de fracionamento, frete e totais | *Replace Primitive with BigInteger/BigDecimal* e normalização `HALF_EVEN` | `FracionamentoMaiorRestoRN07Test`, `ValoresFormatoResultadoRN09Test` | `4132e77`, `04d1cd8`, `bedeaf4` |
+| 7 | Long Method (RN-03) | Agrupamento em `SistemaCompras.fecharRodada` | *Extract Class* para `LoteCompras` | `somaQuantidadesDoMesmoSkuDeCompradoresDiferentes`, `entregaOMesmoLoteConsolidadoATodosOsMercados` | `8a331f9` |
+| 8 | Mysterious Name (RN-03) | Variáveis `c` e `l` no agrupamento | *Rename Variable* para `comprador` e `itens` | `consolidaQuantidadesDeMultiplosCompradoresComSkusEmComum` | `8a331f9` |
+| 9 | Long Method (RN-04) | Cotação e seleção no legado de `fecharRodada` | *Extract Method* para `cotarESelecionarPorMenorSubtotal` (etapa histórica) | `continuaComMercadoSaudavelQuandoMercadoMaisBaratoFalhaNaCotacao`, `selecionaMercadoMaisBaratoQuandoAmbosEstaoDisponiveis` | `577ad2f` |
+| 10 | *Long Method*, *Global Data* (`static int contador`) e campos públicos expostos | `SistemaCompras` (`fecharRodada`, campos `mercados` e `repo`) | *Extract Method* (`consolidarLote`, `selecionarCotacao`, `confirmarCompra`, `consumirListasPendentes`), *Encapsulate Field* e remoção de estado estático | `EncerramentoRodadaTest`, `IntegracaoEncerramentoH2Test`, `ContratoApiTest` | `8dca12a`, `be83155`, `7b8f6c6` |
+| 11 | *Large Class* / mistura de orquestração com persistência parcial e logging | `SistemaCompras.fecharRodada` | *Extract Class* (`PersistenciaRodada` com SRP para salvamento um a um, `addSuppressed` e log sanitizado) | `EncerramentoRodadaTest`, `IntegracaoEncerramentoH2Test` | `3944a0a` |
+| 12 | *Exposed Field* (`Connection c`) sem validação de pré-condição | `PedidoRepositorioJdbc` | *Encapsulate Field* (`private final Connection conexao`) com validação fail-fast no construtor | `PedidoRepositorioJdbcTest` (`deveRejeitarConexaoNulaNoConstrutor`) | `14dea36` |
+| 13 | *Long Method* misturando DDL, transação, SQL e mapeamento | `PedidoRepositorioJdbc` (`salvar` e `buscarPorComprador`) | *Extract Method* (`inicializarEsquema`, `inserirPedidoEItens`, `finalizarTransacao`, `reverterTransacao`, `restaurarAutoCommitSeNecessario`, `mapearPedido`, `carregarItens`) e constantes SQL | `PedidoRepositorioJdbcTest`, `ContratoApiTest` | `9e8ccc5` |
 
 ## 3. TDD: regra por regra
 
 | Regra | Teste(s) que a especificam | Commit vermelho (`test:`) | Commit verde (`feat:`/`fix:`) | Refatoração posterior |
 |---|---|---|---|---|
-| RN-01 | | | | |
+| RN-01 | `SistemaComprasRn01Test` (5 testes: limites 3–30 caracteres, `null`/vazio/espaços, fora do tamanho, caractere inicial inválido e ataques com maiúsculas, acentos, `\n`/`\r\n` e dígitos Unicode) | `8019acc` | `1b569b5` | — |
 | RN-02 | `ListaComprasRN02Test` (11 testes: limites, SKU, quantidade, duplicidade, atomicidade e ataques) e `LogSeguroTest` (2 testes) | `2d57f52`, `7de59c1` | `8d1ab13`, `8107099` | — |
 | RN-03 | `LoteComprasTest` (`impedeInsercaoDeNovoSkuNoLoteConsolidado`, `impedeRemocaoDeSkuDoLoteConsolidado`, `impedeAlteracaoDeQuantidadeDoLoteConsolidado`) | `65abc45` | `0001e48` | — |
 | RN-04 | `ServicoCotacaoTest` (`propagaAssertionErrorLancadoDuranteCotacao`, `desqualificaMercadoComNomeNulo`, `desqualificaMercadoComFreteNulo`, `registraUmaOcorrenciaJulPorMercadoDesqualificado`, na ordem dos ciclos) | `7d34177`, `72c7c2e`, `bec2758`, `3757f23` | `27486da`, `423a415`, `e3d34e3`, `7b297b4` | — |
@@ -62,6 +66,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 
 | Técnica defensiva | Onde foi aplicada | Problema que evita | Teste que ataca a defesa | Custo / efeito colateral |
 |---|---|---|---|---|
+| Barricada (RN-01) | `ValidadorEntrada.validarCompradorId` chamado na entrada de `SistemaCompras.receberLista` | Entrada de `compradorId` nulo, vazio, fora de 3–30 caracteres, com maiúsculas, acentos, dígitos Unicode ou quebras de linha (`\n`, `\r\n`) e vazamento da entrada rejeitada na exceção | `SistemaComprasRn01Test` (`rejeitaCompradorIdNuloOuVazioOuEspacos`, `rejeitaCompradorIdForaDoTamanhoPermitido`, `rejeitaCompradorIdComCaractereInicialInvalido`, `rejeitaAtaquesComMaiusculasAcentosQuebraDeLinhaEUnicode`) | Compilação única do `Pattern` estático e checagem $O(n)$ (até 30 chars) por chamada |
 | Barricada | `ValidadorEntrada.validarECopiarLista` chamado em `SistemaCompras.receberLista` | Entrada de mapas nulos, vazios, acima de 20 itens, SKUs inválidos ou quantidades fora de `[1, 999]` no núcleo | `ListaComprasRN02Test` (`deveRejeitarMapaNulo`, `deveRejeitarMapaComMaisDe20Itens`, `deveRejeitarSkuForaDoPadraoAscii`, `deveRejeitarQuantidadeMenorQue1OuMaiorQue999`) | Validação linear $O(n)$ (limitada a 20 itens) a cada lista recebida |
 | Fail fast / pré-condição | `SistemaCompras.receberLista` (bloqueio de comprador duplicado antes de alterar estado) | Sobrescrita silenciosa de lista de um comprador na mesma rodada ou estado parcial após erro | `ListaComprasRN02Test` (`deveRejeitarSegundaListaDoMesmoCompradorNaMesmaRodada`, `falhaNaValidacaoNaoDeveDeixarRastroECompradorContinuaLivre`) | Rejeita imediatamente com `EntradaInvalidaException` sem alterar o mapa interno |
 | Asserção | `PersistenciaRodada.salvarTodos`, `SistemaCompras` (`consumirListasPendentes`, `montarResultado`) e `PedidoRepositorioJdbc` (`inserirPedidoEItens`, `buscarPorComprador`) | Regressão silenciosa de invariantes internos (protocolo vazio após compra confirmada, listas vazias após compra ou conexão não inicializada) | Toda a suíte executada com `java -ea` (`EncerramentoRodadaTest`, `PedidoRepositorioJdbcTest`, `IntegracaoEncerramentoH2Test`) | Só dispara com `-ea` habilitado; não substitui validação de entrada |
@@ -88,7 +93,7 @@ _Em até 10 linhas: antes (o legado) e depois (suas classes e responsabilidades)
 
 _Defesa em excesso também é defeito. Cite pelo menos três lugares onde o grupo decidiu **não** validar ou **não** capturar algo, com a justificativa._
 
-- **Dentro dos métodos internos após `ValidadorEntrada`:** não revalidamos formato de SKU ou faixa de quantidade nas etapas seguintes da rodada, pois `ValidadorEntrada` atua como barricada e entrega um mapa imutável já validado.
+- **Dentro dos métodos internos após `ValidadorEntrada`:** não revalidamos formato de `compradorId`, SKU ou faixa de quantidade nas etapas seguintes da rodada, pois `ValidadorEntrada` atua como barricada e entrega um mapa imutável já validado.
 - **`Error` na compra (RN-08):** `ServicoCompra` captura apenas `MercadoIndisponivelException` e `RuntimeException`; `Error` (ex.: `OutOfMemoryError`) propaga sem tentar outro mercado, porque indica falha da JVM e não um mercado defeituoso — engoli-lo mascararia uma falha grave. Teste: `propagaErrorSemTentarOutroMercado`.
 - **Preços na compra (RN-08):** `ServicoCompra` não revalida preço mínimo nem SKUs faltantes, pois só recebe cotações que já passaram pela validação da RN-04 (`coletarCotacao`). Ele apenas filtra e congela o mapa antes de entregar ao mercado.
 - Na **cotação (RN-04)**, a coleta trata `MercadoIndisponivelException` e `RuntimeException` para continuar com os demais candidatos. `Error` propaga antes da compra, conforme `propagaAssertionErrorLancadoDuranteCotacao` e `interrompeColetaSemComprarQuandoMercadoPosteriorLancaError`.
@@ -119,6 +124,7 @@ _O que o sistema ainda não protege. Honestidade vale ponto na defesa._
 
 | Integrante | Principais contribuições (commits, testes, partes do código) |
 |---|---|
+| Marjorie Mitzi Cavalcante Rodrigues (@Marjoriemitzi) | Setup inicial do repositório, `.gitignore` e importação do legado (`d959742`); dublês de teste (`MercadoFalso`, `RepositorioEmMemoria`) e suíte de caracterização (`SistemaComprasCaracterizacaoTest`, `d5fda55`); estrutura inicial do `README.md` e `RELATORIO.md` (`03912fc`); RN-01 em TDD — especificação e testes de ataque (`SistemaComprasRn01Test`, `8019acc`) e barricada `ValidadorEntrada.validarCompradorId` em `SistemaCompras.receberLista` (`1b569b5`). |
 | Gabriela Dourado França | `LogSeguro` e `LogSeguroTest` (`2d57f52`, `8d1ab13`); testes TDD e de ataque da RN-02 (`ListaComprasRN02Test`, `7de59c1`); barricada `ValidadorEntrada.validarECopiarLista` com cópia defensiva e bloqueio de duplicidade em `SistemaCompras.receberLista` (`8107099`). |
 | Dannyeclisson (@Dannyeclisson), Integrante 3 da Dupla 2 | RN-03 — consolidação e imutabilidade em `LoteCompras` (`8a331f9`, `0001e48`). RN-04 — validação, cópia de preços, frete e logging seguro (`27486da`, `423a415`, `e3d34e3`, `7b297b4`). HIST-001 a HIST-018 registram 16 commits individuais, 53 testes adicionados (10 em `LoteComprasTest`, 43 em `ServicoCotacaoTest`), 5 ciclos TDD e 3 técnicas de refatoração. Antes da integração, a suíte individual passou em 58/58 no commit `7b297b4`. Na árvore integrada (`91278de`), a suíte coletiva reexecutada passou em 148/148. |
 | Sunamita Vitória (@Sunamit) | RN-08: `ServicoCompra` + `ServicoCompraTest` (`17ad6e1`, `580861e`); fail-over integrado no `SistemaCompras` + `SistemaComprasFailoverTest` (`51b46fb`, `89325e8`); resolução do conflito da branch da Dupla 4 com a main (`3d799e1`) |
